@@ -2,6 +2,7 @@
 
 #import "CVHorizontalCandidateController.h"
 
+#import "CVFloatingPanelWindow.h"
 #import "OpenVanillaController.h"
 
 #import <QuartzCore/QuartzCore.h>
@@ -46,6 +47,28 @@ static BOOL CVIsAssociationPanel(PVOneDimensionalCandidatePanel *panel) {
   return NO;
 }
 - (void)awakeFromNib {
+  // The nib's window is a CVFloatingWindow, an NSWindow that can become key:
+  // a click on it made the loader the active app, the text client got
+  // deactivateServer: and dropped the composition (closing this window) before
+  // mouseUp: could send the clicked candidate. A non-activating panel takes the
+  // click without taking focus, as the symbol panel does.
+  NSWindow *nibWindow = [self window];
+  CVFloatingPanelWindow *panel = [[CVFloatingPanelWindow alloc]
+      initWithContentRect:[nibWindow frame]
+                styleMask:NSWindowStyleMaskBorderless |
+                          NSWindowStyleMaskNonactivatingPanel
+                  backing:NSBackingStoreBuffered
+                    defer:NO];
+  // Above everything, as the nib window was, rather than the panel's
+  // floating level.
+  [panel setLevel:[nibWindow level]];
+  [panel setReleasedWhenClosed:NO];
+  // The loader is never the active app, so there is no deactivation to hide on.
+  [panel setHidesOnDeactivate:NO];
+  [nibWindow orderOut:nil];
+  [self setWindow:panel];
+  [panel release];
+
   // The nib's controls are superseded by CVTDKCandidateView; the outlets stay
   // so the nib still loads, but the views are no longer in the window.
   _candidateView = [[CVTDKCandidateView alloc] initWithVertical:[self isVertical]];
@@ -188,7 +211,7 @@ static BOOL CVIsAssociationPanel(PVOneDimensionalCandidatePanel *panel) {
     [[self window] invalidateShadow];
   }
 
-  if (panel->isVisible()) [[self window] makeKeyAndOrderFront:self];
+  if (panel->isVisible()) [[self window] orderFront:self];
 }
 - (void)updateContent:(PVOneDimensionalCandidatePanel *)panel
               atPoint:(NSPoint)position;
