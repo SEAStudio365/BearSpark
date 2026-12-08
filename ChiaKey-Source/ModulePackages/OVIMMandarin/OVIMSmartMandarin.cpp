@@ -126,7 +126,8 @@ OVIMSmartMandarinContext::OVIMSmartMandarinContext(OVIMSmartMandarin* module)
       m_tabCycleAt(0),
       m_tabDigitsFrom(0),
       m_tabNumeralsFrom(0),
-      m_mixedASCIIMode(false) {}
+      m_mixedASCIIMode(false),
+      m_correctedCursor(0) {}
 
 const BopomofoKeyboardLayout*
 OVIMSmartMandarinContext::currentKeyboardLayout() {
@@ -519,6 +520,56 @@ void OVIMSmartMandarinContext::appendMixedCharacter(char c, bool forceASCII) {
   }
 }
 
+// A toned reading that is no word (ui3, ㄧㄛˇ) has just turned the run into
+// English. Without mixed input the reading stays and the next key overwrites
+// its slot, so ui3 then . reads ㄧㄡˇ, 有; this keeps that fix. The key has to
+// replace a consonant, medial or vowel already typed, keeping the tone, and
+// the result has to be a word: anything else (ui3.js, v2.0) stays English.
+bool OVIMSmartMandarinContext::correctMistypedReading(char c,
+                                                       StringFilter* filter) {
+  if (!m_mixedASCIIMode || m_mixedASCIIBuffer.size() < 2) return false;
+  for (size_t i = 0; i < m_mixedASCIIForced.size(); i++)
+    if (m_mixedASCIIForced[i]) return false;
+
+  const BopomofoKeyboardLayout* layout = currentKeyboardLayout();
+  BopomofoReadingBuffer reading(layout);
+  const string& raw = m_mixedASCIIBuffer;
+  for (size_t i = 0; i < raw.size(); i++) {
+    if (!reading.isValidKey(raw[i])) return false;
+    // Only the last key may be the tone.
+    if (reading.hasToneMarker()) return false;
+    reading.combineKey(raw[i]);
+  }
+  BPMF typed = reading.syllable();
+  if (!typed.hasToneMarker() ||
+      !(typed.hasConsonant() || typed.hasMiddleVowel() || typed.hasVowel()) ||
+      layout->keySequenceFromSyllable(typed) != raw)
+    return false;
+
+  if (!reading.isValidKey(c)) return false;
+  reading.combineKey(c);
+  BPMF corrected = reading.syllable();
+  if (corrected == typed ||
+      corrected.toneMarkerComponent() != typed.toneMarkerComponent() ||
+      corrected.hasConsonant() != typed.hasConsonant() ||
+      corrected.hasMiddleVowel() != typed.hasMiddleVowel() ||
+      corrected.hasVowel() != typed.hasVowel())
+    return false;
+
+  if (OVIMSmartMandarinReadingShouldComposeAsPassthrough(reading) ||
+      !m_module->m_LM->isInDictionary(corrected.absoluteOrderString(), true,
+                                      filter))
+    return false;
+
+  if (!m_manjusri.insertAt(m_cursor, corrected.absoluteOrderString(), filter))
+    return false;
+  m_cursor++;
+  m_correctedKeys = raw + c;
+  m_correctedCursor = m_cursor;
+  clearMixedState();
+  return true;
+}
+
 void OVIMSmartMandarinContext::rebuildMixedState() {
   string raw = m_mixedASCIIBuffer;
   vector<bool> forced = m_mixedASCIIForced;
@@ -675,7 +726,32 @@ bool OVIMSmartMandarinContext::handleMixedAlphanumericKey(
     // Outside a run, punctuation and shifted letters keep their usual meaning.
     if (!pending && !phoneticCandidate) return false;
 
+    // Only a run started right after a correction can take it back.
+    if (m_correctedKeys.size() && !pending &&
+        (m_cursor != m_correctedCursor ||
+         m_cursor != m_manjusri.cursorRightBound()))
+      m_correctedKeys.clear();
+    if (!forceASCII && correctMistypedReading(c, &filter)) {
+      finishMixedEdit(readingText, composingText, false, loaderService);
+      return true;
+    }
+
     appendMixedCharacter(c, forceASCII);
+    if (m_correctedKeys.size() && m_mixedASCIIMode) {
+      // The keys after the correction are English, so it was English all
+      // along (ui3.js): the corrected block goes back to its keys.
+      m_manjusri.deleteAt(m_cursor - 1, &filter);
+      m_cursor--;
+      string raw = m_correctedKeys + m_mixedASCIIBuffer;
+      clearMixedState();
+      m_mixedASCIIBuffer = raw;
+      m_mixedASCIIForced.assign(raw.size(), false);
+      m_mixedASCIIMode = true;
+      m_correctedKeys.clear();
+      finishMixedEdit(readingText, composingText, false, loaderService);
+      return true;
+    }
+
     if (!m_mixedASCIIMode && m_BPMFReading.hasToneMarker()) {
       if (mixedReadingIsComposable(&filter)) {
         if (m_manjusri.insertAt(m_cursor,
@@ -693,6 +769,7 @@ bool OVIMSmartMandarinContext::handleMixedAlphanumericKey(
     return true;
   }
 
+  m_correctedKeys.clear();
   if (!pending) return false;
 
   switch (keyCode) {

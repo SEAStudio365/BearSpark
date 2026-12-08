@@ -674,6 +674,7 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
                                   OVLoaderService* loaderService);
   void appendMixedCharacter(char c, bool forceASCII);
   void rebuildMixedState();
+  bool correctMistypedReading(char c, StringFilter* filter);
   bool mixedReadingIsComposable(StringFilter* filter);
   bool composeAfterLeadingDigits(StringFilter* filter, bool finishedBySpace);
   void flushMixedASCII(bool appendSpace, StringFilter* filter);
@@ -719,6 +720,11 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   // (shifted letters), which never count as Bopomofo.
   vector<bool> m_mixedASCIIForced;
   bool m_mixedASCIIMode;
+  // The keys correctMistypedReading() last turned into the block before
+  // m_correctedCursor (ui3. as 有); empty once anything else happens. A run
+  // typed right after it that turns English takes it back (ui3.js).
+  string m_correctedKeys;
+  size_t m_correctedCursor;
 };
 
 class OVIMSmartMandarin : public OVInputMethod {
