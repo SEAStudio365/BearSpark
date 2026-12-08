@@ -1399,6 +1399,17 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
     if ([chars length] > 0) {
       unicharCode = [chars characterAtIndex:0];
 
+      // Option (and Shift) with a top-row digit arrives as the layout's
+      // Option character (™ for 2); the module wants the digit, which it
+      // types when OptionKeyTypesDigits is on. Off, the key passes through
+      // and the client still types the Option character.
+      if ((cocoaModifiers & NSEventModifierFlagOption) &&
+          !(cocoaModifiers &
+            (NSEventModifierFlagControl | NSEventModifierFlagCommand))) {
+        UniChar digitCode = OVCAsciiDigitForVirtualKeyCode(virtualKeyCode);
+        if (digitCode) unicharCode = digitCode;
+      }
+
       // translates CTRL-[A-Z] to the correct PVKeyImpl
       if (cocoaModifiers & NSEventModifierFlagControl) {
         UniChar digitCode = OVCAsciiDigitForVirtualKeyCode(virtualKeyCode);
@@ -1508,8 +1519,10 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
     } else {
       //		    if (cocoaModifiers & NSShiftKeyMask)
       // vanillaModifiers |= OVKeyMask::Shift;
+      // A layout whose Option-digit is a dead key sends no characters.
       UniChar digitCode =
-          (cocoaModifiers & NSEventModifierFlagControl)
+          (cocoaModifiers &
+           (NSEventModifierFlagControl | NSEventModifierFlagOption))
               ? OVCAsciiDigitForVirtualKeyCode(virtualKeyCode)
               : 0;
       keyImpl = new PVKeyImpl(digitCode, vanillaModifiers);

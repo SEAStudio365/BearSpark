@@ -187,3 +187,5 @@
 
 "Reset Shift English mode when switching apps" = "切換應用程式時解除 Shift 英文模式";
 "Off keeps English mode on as you move between apps." = "關閉後，在不同 App 之間切換時會維持 Shift 英文模式。";
+"Option with a number key types the number" = "Option + 數字鍵直接打數字";
+"Hold Option and press a number key on the top row to type the number, never Bopomofo; add Shift for the symbol above it. Off, Option types the keyboard layout's special characters (™)." = "按住 Option 按上排數字鍵，一定打出數字，不會變成注音；再加按 Shift 打出鍵上的符號。關掉的話，Option 會照鍵盤配置打出特殊符號（例如 ™）。";

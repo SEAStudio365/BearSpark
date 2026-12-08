@@ -37,10 +37,14 @@ file for terms.
   NSString *_preferenceFilePath;
   NSTextField *_rareCharacterFontNoteLabel;  // not retained: the form owns it
   NSButton *_tabCycleShowsReadingCheckBox;  // made in code, not in the nibs
+  NSButton *_optionKeyTypesDigitsCheckBox;  // made in code, not in the nibs
 }
 // Whether Tab shows the Bopomofo before the candidates; the form puts it
 // under the accessory row's switch.
 - (NSButton *)tabCycleShowsReadingCheckBox;
+// Whether Option with a number key types the number; the form puts it under
+// the mixed input switch.
+- (NSButton *)optionKeyTypesDigitsCheckBox;
 // The rare characters' font row, which the form builds under their switch:
 // its note says whether a font for them is installed.
 - (NSString *)rareCharacterFontNote;

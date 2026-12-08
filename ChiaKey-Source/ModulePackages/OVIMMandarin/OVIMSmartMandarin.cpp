@@ -31,6 +31,7 @@
 #include "OVIMMandarinKeyUtils.h"
 #include "OVIMMandarinConfig.h"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 
@@ -124,6 +125,7 @@ OVIMSmartMandarinContext::OVIMSmartMandarinContext(OVIMSmartMandarin* module)
       m_tabCycleCount(0),
       m_tabCycleAt(0),
       m_tabDigitsFrom(0),
+      m_tabNumeralsFrom(0),
       m_mixedASCIIMode(false) {}
 
 const BopomofoKeyboardLayout*
@@ -188,6 +190,88 @@ void OVIMSmartMandarinContext::refreshComposingText(
 }
 
 static const size_t kTabDigitsEntry = (size_t)-1;
+// m_tabNumerals[i] is entry kTabNumeralEntry - i.
+static const size_t kTabNumeralEntry = (size_t)-2;
+static const size_t kTabNumeralEntryCount = 3;
+
+static bool OVIMSmartMandarinIsTabNumeralEntry(size_t entry) {
+  return entry <= kTabNumeralEntry &&
+         entry > kTabNumeralEntry - kTabNumeralEntryCount;
+}
+
+// A number read out in Chinese numerals: 2026 as 兩千零二十六, or with
+// financial characters as 貳仟零貳拾陸. One 零 stands for each run of zeros
+// between digits (10005 一萬零五, 102003000 一億零兩百萬三千 -- a group's
+// trailing zeros are not read). Ten leads as 十 (12 十二, but 112 一百一十二);
+// 2 is 兩 before 千 and 百 and as a whole 萬, 億 or 兆 group (兩萬, 十二萬).
+static string OVIMSmartMandarinReadNumber(const string& digits,
+                                          bool financial) {
+  static const char* const kPlainDigits[] = {"零", "一", "二", "三", "四",
+                                             "五", "六", "七", "八", "九"};
+  static const char* const kFinancialDigits[] = {"零", "壹", "貳", "參", "肆",
+                                                 "伍", "陸", "柒", "捌", "玖"};
+  static const char* const kPlainUnits[] = {"千", "百", "十", ""};
+  static const char* const kFinancialUnits[] = {"仟", "佰", "拾", ""};
+  static const char* const kGroups[] = {"", "萬", "億", "兆"};
+
+  size_t groups = (digits.size() + 3) / 4;
+  string padded = string(groups * 4 - digits.size(), '0') + digits;
+  string result;
+  bool started = false;
+  bool zero = false;
+  for (size_t g = 0; g < groups; g++) {
+    string group = padded.substr(g * 4, 4);
+    size_t groupUnit = groups - 1 - g;
+    if (group == "0000") {
+      if (started) zero = true;
+      continue;
+    }
+    for (size_t p = 0; p < 4; p++) {
+      int value = group[p] - '0';
+      if (!value) {
+        if (started) zero = true;
+        continue;
+      }
+      if (zero) result += "零";
+      zero = false;
+      if (financial)
+        result += kFinancialDigits[value];
+      else if (value == 2 && (p < 2 || (group == "0002" && groupUnit)))
+        result += "兩";
+      else if (!(value == 1 && p == 2 && !started))
+        result += kPlainDigits[value];
+      result += financial ? kFinancialUnits[p] : kPlainUnits[p];
+      started = true;
+    }
+    result += kGroups[groupUnit];
+    zero = false;
+  }
+  return started ? result : string("零");
+}
+
+// What Tab offers for a run of digits: digit by digit (二〇二六), read out
+// (兩千零二十六) and financial (貳仟零貳拾陸), each once. A number with a
+// leading zero (0912) or past 兆 (16 digits) is offered digit by digit only.
+static vector<string> OVIMSmartMandarinChineseNumerals(const string& digits) {
+  static const char* const kDigits[] = {"〇", "一", "二", "三", "四",
+                                        "五", "六", "七", "八", "九"};
+  vector<string> result;
+  if (digits.empty()) return result;
+  string plain;
+  for (size_t i = 0; i < digits.size(); i++) {
+    if (digits[i] < '0' || digits[i] > '9') return result;
+    plain += kDigits[digits[i] - '0'];
+  }
+  result.push_back(plain);
+  if ((digits[0] == '0' && digits.size() > 1) || digits.size() > 16)
+    return result;
+  string readings[] = {OVIMSmartMandarinReadNumber(digits, false),
+                       OVIMSmartMandarinReadNumber(digits, true)};
+  for (size_t i = 0; i < 2; i++)
+    if (find(result.begin(), result.end(), readings[i]) == result.end())
+      result.push_back(readings[i]);
+  return result;
+}
 
 // Candidates on a page of the candidate window, as handleKey sets it up.
 size_t OVIMSmartMandarinContext::candidatesPerPage() {
@@ -224,12 +308,45 @@ bool OVIMSmartMandarinContext::cycleWithTab(OVTextBuffer* composingText) {
                                                      &m_tabDigitsFrom)
                       : string();
 
+    // The number in Chinese numerals: of the digit run, or else of the
+    // digits that typed the last block (巴 as 18), right after those keys.
+    string numeralDigits = m_tabDigits;
+    m_tabNumeralsFrom = m_tabDigitsFrom;
+    if (numeralDigits.empty()) {
+      numeralDigits = m_manjusri.lastBlockDigits(currentKeyboardLayout());
+      m_tabNumeralsFrom = m_manjusri.cursorRightBound() - 1;
+    }
+    m_tabNumerals = OVIMSmartMandarinChineseNumerals(numeralDigits);
+    bool numeralsPending = m_tabNumerals.size() > 0;
+
     m_tabCycleEntries.clear();
-    if (m_tabDigits.size()) m_tabCycleEntries.push_back(kTabDigitsEntry);
+    if (m_tabDigits.size()) {
+      // Digits typed as digits already show as themselves (2026).
+      vector<string> chars =
+          OVUTF8Helper::SplitStringByCodePoint(m_manjusri.composedString());
+      size_t from = min(m_manjusri.characterOffsetForCursor(m_tabDigitsFrom),
+                        chars.size());
+      string shownTail;
+      for (size_t i = from; i < chars.size(); i++) shownTail += chars[i];
+      if (shownTail != m_tabDigits)
+        m_tabCycleEntries.push_back(kTabDigitsEntry);
+      for (size_t i = 0; i < m_tabNumerals.size(); i++)
+        m_tabCycleEntries.push_back(kTabNumeralEntry - i);
+      numeralsPending = false;
+    }
     for (size_t i = firstAccessory; i < candidates.size(); i++)
       if (i == m_manjusri.keysCandidateIndex() ||
-          m_module->m_cfgTabCycleShowsReading)
+          m_module->m_cfgTabCycleShowsReading) {
         m_tabCycleEntries.push_back(i);
+        if (numeralsPending && i == m_manjusri.keysCandidateIndex()) {
+          for (size_t n = 0; n < m_tabNumerals.size(); n++)
+            m_tabCycleEntries.push_back(kTabNumeralEntry - n);
+          numeralsPending = false;
+        }
+      }
+    if (numeralsPending)
+      for (size_t n = 0; n < m_tabNumerals.size(); n++)
+        m_tabCycleEntries.push_back(kTabNumeralEntry - n);
     const string& shown = m_manjusri.composedString();
     size_t pageEnd = min(firstAccessory, candidatesPerPage());
     for (size_t i = 0; i < pageEnd; i++) {
@@ -247,16 +364,21 @@ bool OVIMSmartMandarinContext::cycleWithTab(OVTextBuffer* composingText) {
   }
 
   size_t entry = m_tabCycleEntries[m_tabCycleAt];
-  if (entry == kTabDigitsEntry) {
+  if (entry == kTabDigitsEntry || OVIMSmartMandarinIsTabNumeralEntry(entry)) {
+    bool digits = entry == kTabDigitsEntry;
+    const string& shown =
+        digits ? m_tabDigits : m_tabNumerals[kTabNumeralEntry - entry];
     vector<string> chars =
         OVUTF8Helper::SplitStringByCodePoint(m_manjusri.composedString());
-    size_t from = min(m_manjusri.characterOffsetForCursor(m_tabDigitsFrom),
+    size_t from = min(m_manjusri.characterOffsetForCursor(
+                          digits ? m_tabDigitsFrom : m_tabNumeralsFrom),
                       chars.size());
     string text;
     for (size_t i = 0; i < from; i++) text += chars[i];
-    text += m_tabDigits;
+    text += shown;
     composingText->setText(text);
-    composingText->setCursorPosition(from + m_tabDigits.size());
+    composingText->setCursorPosition(
+        from + OVUTF8Helper::SplitStringByCodePoint(shown).size());
     composingText->setWordSegments(vector<pair<size_t, size_t> >());
     composingText->updateDisplay();
     return true;
@@ -289,22 +411,26 @@ void OVIMSmartMandarinContext::finishTabCycle(
   m_tabCycleCount = 0;
   if (at >= count) return;
   size_t entry = m_tabCycleEntries[at];
-  if (entry != kTabDigitsEntry) {
+  bool digits = entry == kTabDigitsEntry;
+  if (!digits && !OVIMSmartMandarinIsTabNumeralEntry(entry)) {
     candidateSelected(candidateService, string(), entry, readingText,
                       composingText, loaderService);
     return;
   }
 
-  // The digit run becomes its digits, one passthru each like any number.
+  // The digit run becomes its digits, or the number its numerals, one
+  // passthru per character like any number.
   OVIMSmartMandarinStringFilter filter(
       m_module->m_cfgUseCharactersSupportedByEncoding,
       loaderService->encodingService());
-  for (size_t i = m_manjusri.cursorRightBound(); i > m_tabDigitsFrom; i--)
-    m_manjusri.deleteAt(m_tabDigitsFrom, &filter);
-  m_cursor = m_tabDigitsFrom;
-  for (size_t i = 0; i < m_tabDigits.size(); i++)
-    if (m_manjusri.insertAt(m_cursor,
-                            string("_passthru_") + m_tabDigits[i] + " ",
+  size_t from = digits ? m_tabDigitsFrom : m_tabNumeralsFrom;
+  vector<string> chars = OVUTF8Helper::SplitStringByCodePoint(
+      digits ? m_tabDigits : m_tabNumerals[kTabNumeralEntry - entry]);
+  for (size_t i = m_manjusri.cursorRightBound(); i > from; i--)
+    m_manjusri.deleteAt(from, &filter);
+  m_cursor = from;
+  for (size_t i = 0; i < chars.size(); i++)
+    if (m_manjusri.insertAt(m_cursor, string("_passthru_") + chars[i] + " ",
                             &filter))
       m_cursor++;
   m_manjusri.update();
@@ -627,6 +753,42 @@ bool OVIMSmartMandarinContext::handleMixedAlphanumericKey(
   return false;
 }
 
+#pragma mark - Option with a digit
+
+// Option with a top-row digit types the digit, and with Shift the symbol above
+// it, never a Bopomofo key: 18 is 18, not ㄅㄚ. Typed alone it goes straight
+// out; within a sentence it joins the composing text, where Tab can still
+// turn the number into Chinese numerals. Keys still pending in mixed input
+// are kept as typed (1 then Option-2 is 12, ab then Option-2 is ab2); a
+// Bopomofo reading still open otherwise has to be finished first.
+bool OVIMSmartMandarinContext::handleOptionDigitKey(
+    OVKey* key, OVTextBuffer* readingText, OVTextBuffer* composingText,
+    OVLoaderService* loaderService) {
+  static const char kShiftedDigits[] = ")!@#$%^&*(";
+  if (!m_module->m_cfgOptionKeyTypesDigits || !key->isOptPressed() ||
+      key->isCtrlPressed() || key->isCommandPressed())
+    return false;
+  unsigned int keyCode = key->keyCode();
+  if (keyCode < '0' || keyCode > '9') return false;
+  char c = key->isShiftPressed() ? kShiftedDigits[keyCode - '0'] : (char)keyCode;
+
+  OVIMSmartMandarinStringFilter filter(
+      m_module->m_cfgUseCharactersSupportedByEncoding,
+      loaderService->encodingService());
+  bool composingWasEmpty = m_manjusri.composedString().empty();
+  if (mixedAlphanumericActive() && m_mixedASCIIBuffer.size()) {
+    flushMixedASCII(false, &filter);
+  } else if (!m_BPMFReading.isEmpty()) {
+    loaderService->beep();
+    return true;
+  }
+
+  if (m_manjusri.insertAt(m_cursor, string("_passthru_") + c + " ", &filter))
+    m_cursor++;
+  finishMixedEdit(readingText, composingText, composingWasEmpty, loaderService);
+  return true;
+}
+
 bool OVIMSmartMandarinContext::addUserUnigram(
     size_t from, size_t to, OVTextBuffer* composingText,
     OVLoaderService* loaderService) {
@@ -810,6 +972,9 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
   //  loaderService->logger("SmartMandarin") << "Typed CTRL-OPT-x or
   //  CTRL-0/CTRL-1" << endl;
   // }
+
+  if (handleOptionDigitKey(key, readingText, composingText, loaderService))
+    return true;
 
   // filter out combined function keys
   if (key->isCombinedFunctionKey() && !(ctrlOptX || ctrl0or1 || ctrlX)) {
@@ -1044,13 +1209,15 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
           // A reading still being typed (ai as ㄇㄛ) is finished as Space
           // finishes it, then cycles like any last block. One that is no
           // word (go as ㄕㄟ) becomes its keys, kept in the composing text.
-          // Digits after blocks typed with digits (淡淡 then 8 as ㄚ) stay
-          // digits, and the whole run is offered as one number.
+          // Digits (2026, or 8 as ㄚ after 淡淡 typed with digits) stay
+          // digits, and the whole run is offered as one number, then in
+          // Chinese numerals.
           if (mixedAlphanumericActive() && m_mixedASCIIBuffer.size() &&
               m_mixedASCIIBuffer.find_first_not_of("0123456789") ==
                   string::npos &&
               m_cursor == m_manjusri.cursorRightBound() &&
-              m_manjusri.lastBlockDigits(currentKeyboardLayout()).size()) {
+              (m_mixedASCIIMode ||
+               m_manjusri.lastBlockDigits(currentKeyboardLayout()).size())) {
             flushMixedASCII(false, &filter);
             finishMixedEdit(readingText, composingText, false, loaderService);
             return cycleWithTabOrOpenWindow(readingText, composingText,
@@ -1602,6 +1769,7 @@ OVIMSmartMandarin::OVIMSmartMandarin()
       m_cfgShowRareCharacters(false),
       m_cfgShowAccessoryRow(true),
       m_cfgTabCycleShowsReading(false),
+      m_cfgOptionKeyTypesDigits(true),
       m_rareReadingsLoaded(false),
       m_cfgComposingTextBufferSize(20)
 #ifndef WIN32
@@ -2024,6 +2192,8 @@ void OVIMSmartMandarin::loadConfig(OVKeyValueMap* moduleConfig,
                           moduleConfig->isKeyTrue("ShowAccessoryRow");
   m_cfgTabCycleShowsReading = moduleConfig->hasKey("TabCycleShowsReading") &&
                               moduleConfig->isKeyTrue("TabCycleShowsReading");
+  m_cfgOptionKeyTypesDigits = !moduleConfig->hasKey("OptionKeyTypesDigits") ||
+                              moduleConfig->isKeyTrue("OptionKeyTypesDigits");
   // About 100 KB, so it is read only once someone wants it.
   if (m_cfgShowRareCharacters && !m_rareReadingsLoaded) {
     OVIMSmartMandarinLoadRareReadings(
@@ -2075,6 +2245,8 @@ void OVIMSmartMandarin::saveConfig(OVKeyValueMap* moduleConfig,
   moduleConfig->setKeyBoolValue("ShowAccessoryRow", m_cfgShowAccessoryRow);
   moduleConfig->setKeyBoolValue("TabCycleShowsReading",
                                 m_cfgTabCycleShowsReading);
+  moduleConfig->setKeyBoolValue("OptionKeyTypesDigits",
+                                m_cfgOptionKeyTypesDigits);
 
   moduleConfig->setKeyIntValue("ComposingTextBufferSize",
                                (int)m_cfgComposingTextBufferSize);

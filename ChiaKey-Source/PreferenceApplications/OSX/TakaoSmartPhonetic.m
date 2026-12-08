@@ -47,6 +47,7 @@ static BOOL TakaoHasRareCharacterFont(void) {
   [_preferenceFilePath release];
   [_phoneticDictionary release];
   [_tabCycleShowsReadingCheckBox release];
+  [_optionKeyTypesDigitsCheckBox release];
   [super dealloc];
 }
 - (void)setUI {
@@ -98,6 +99,11 @@ static BOOL TakaoHasRareCharacterFont(void) {
   [[self tabCycleShowsReadingCheckBox]
       setIntValue:[tabCycleShowsReading isEqualToString:@"true"] ? 1 : 0];
 
+  NSString *optionKeyTypesDigits =
+      [_phoneticDictionary valueForKey:@"OptionKeyTypesDigits"];
+  [[self optionKeyTypesDigitsCheckBox]
+      setIntValue:[optionKeyTypesDigits isEqualToString:@"false"] ? 0 : 1];
+
   NSString *mixedAlphanumericalEnabled =
       [_phoneticDictionary valueForKey:@"MixedAlphanumericalEnabled"];
   if ([mixedAlphanumericalEnabled isEqualToString:@"true"])
@@ -143,6 +149,7 @@ static BOOL TakaoHasRareCharacterFont(void) {
   [_phoneticDictionary setValue:@"false" forKey:@"ShowRareCharacters"];
   [_phoneticDictionary setValue:@"true" forKey:@"ShowAccessoryRow"];
   [_phoneticDictionary setValue:@"false" forKey:@"TabCycleShowsReading"];
+  [_phoneticDictionary setValue:@"true" forKey:@"OptionKeyTypesDigits"];
   [_phoneticDictionary setValue:@"123456789" forKey:@"CandidateSelectionKeys"];
   [_phoneticDictionary setValue:@"20" forKey:@"ComposingTextBufferSize"];
   LFRetainAssign(_preferenceFilePath,
@@ -203,6 +210,10 @@ static BOOL TakaoHasRareCharacterFont(void) {
   [_phoneticDictionary
       setValue:([_tabCycleShowsReadingCheckBox intValue] ? @"true" : @"false")
         forKey:@"TabCycleShowsReading"];
+  [_phoneticDictionary
+      setValue:([[self optionKeyTypesDigitsCheckBox] intValue] ? @"true"
+                                                                : @"false")
+        forKey:@"OptionKeyTypesDigits"];
 
   if ([_mixedAlphanumericalCheckBox intValue])
     [_phoneticDictionary setValue:@"true" forKey:@"MixedAlphanumericalEnabled"];
@@ -255,6 +266,15 @@ static BOOL TakaoHasRareCharacterFont(void) {
                               target:self
                               action:@selector(writePreference:)] retain];
   return _tabCycleShowsReadingCheckBox;
+}
+- (NSButton *)optionKeyTypesDigitsCheckBox {
+  if (!_optionKeyTypesDigitsCheckBox)
+    _optionKeyTypesDigitsCheckBox = [[NSButton
+        checkboxWithTitle:NSLocalizedString(
+                              @"Option with a number key types the number", nil)
+                   target:self
+                   action:@selector(writePreference:)] retain];
+  return _optionKeyTypesDigitsCheckBox;
 }
 - (IBAction)setSelectionKey:(id)sender {
   NSString *selectionKeys = [_selectionKeyComboBox stringValue];

@@ -668,6 +668,20 @@ static NSView *TakaoNibWideContent(NSArray *wides, NSView *pane) {
                                    @"Bopomofo."),
                             @[ [TakaoSwitch switchMirroring:tabBox] ])];
       }
+      // Option's digits go with mixed input, which also types numbers.
+      if ([[checkBox identifier]
+              isEqualToString:@"TakaoSmartPhonetic._mixedAlphanumericalCheckBox"] &&
+          [owner isKindOfClass:[TakaoSmartPhonetic class]]) {
+        NSButton *optionBox = [owner optionKeyTypesDigitsCheckBox];
+        [rows addObject:TakaoFormRow(
+                            [optionBox title],
+                            LFLSTR(@"Hold Option and press a number key on the "
+                                   @"top row to type the number, never "
+                                   @"Bopomofo; add Shift for the symbol above "
+                                   @"it. Off, Option types the keyboard "
+                                   @"layout's special characters (™)."),
+                            @[ [TakaoSwitch switchMirroring:optionBox] ])];
+      }
       // The rare characters need a font the system lacks: right under their
       // switch, whether one is installed and where to get one. Always shown,
       // so the pane keeps its height; only the note changes.

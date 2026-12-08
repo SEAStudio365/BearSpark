@@ -61,6 +61,8 @@ struct EngineConfig {
   bool showAccessoryRow = true;
   // On, Tab shows the block's reading before its other candidates.
   bool tabCycleShowsReading = false;
+  // On, Option with a top-row digit types the digit (Shift: its symbol).
+  bool optionKeyTypesDigits = true;
   std::size_t composingTextBufferSize = 20;
 };
 

@@ -662,6 +662,9 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
                       OVLoaderService* loaderService);
   void popOverflowingComposition(OVTextBuffer* composingText,
                                  OVLoaderService* loaderService);
+  bool handleOptionDigitKey(OVKey* key, OVTextBuffer* readingText,
+                            OVTextBuffer* composingText,
+                            OVLoaderService* loaderService);
 
   // Mixed alphanumeric input: keys are read as Bopomofo until the sequence can
   // no longer be one syllable, then the raw keys fall back to ASCII.
@@ -698,13 +701,18 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   // (when TabCycleShowsReading is on), then the words of the window's first
   // page that change the text. kTabDigitsEntry stands for a run of blocks
   // typed with digits alone, shown as its digits (m_tabDigits, from block
-  // m_tabDigitsFrom), and comes first. m_tabCycleCount is the number of
-  // entries (0: no cycle), m_tabCycleAt the one shown.
+  // m_tabDigitsFrom), and comes first. The number those digits (or the last
+  // block's, 巴 typed as 18) spell follows in Chinese numerals
+  // (m_tabNumerals, replacing the blocks from m_tabNumeralsFrom), entries
+  // kTabNumeralEntry and on. m_tabCycleCount is the number of entries (0: no
+  // cycle), m_tabCycleAt the one shown.
   vector<size_t> m_tabCycleEntries;
   size_t m_tabCycleCount;
   size_t m_tabCycleAt;
   string m_tabDigits;
   size_t m_tabDigitsFrom;
+  vector<string> m_tabNumerals;
+  size_t m_tabNumeralsFrom;
 
   string m_mixedASCIIBuffer;
   // Parallel to m_mixedASCIIBuffer: characters typed as English on purpose
@@ -753,6 +761,9 @@ class OVIMSmartMandarin : public OVInputMethod {
   bool m_cfgShowAccessoryRow;
   // On, Tab shows the block's reading (ㄇㄛ) before its other candidates.
   bool m_cfgTabCycleShowsReading;
+  // On, Option with a top-row digit types the digit (with Shift, the symbol
+  // above it) instead of the keyboard layout's Option character.
+  bool m_cfgOptionKeyTypesDigits;
   CandidateTable m_emojiTable;
   CandidateTable m_compositionTable;
   // Rare characters (CJK Extension B on) the lexicon lacks, by the absolute
