@@ -32,6 +32,7 @@ file for terms.
   IBOutlet id _shiftTogglesTemporaryEnglishCheckBox;
   // Made in code, not in the nibs; see awakeFromNib.
   NSButton *_resetTemporaryEnglishOnApplicationSwitchCheckBox;
+  NSButton *_ignoreKeyRepeatCheckBox;
 
   NSMutableDictionary *_takaoDictionary;
   NSString *_preferenceFilePath;

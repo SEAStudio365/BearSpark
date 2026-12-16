@@ -161,3 +161,5 @@
 "Hold Option and press a number key on the top row to type the number, never Bopomofo; add Shift for the symbol above it. Off, Option types the keyboard layout's special characters (™)." = "按住 Option 按上排数字键，一定打出数字，不会变成注音；再加按 Shift 打出键上的符号。关掉的话，Option 会按键盘布局打出特殊符号（例如 ™）。";
 "Close the open bracket" = "右括号自动配对";
 "A closing bracket key types the one that closes the bracket still open: 【 then ] gives 】. Press Space to pick another." = "按下右括号键时，自动打出能闭合前面那个左括号的右括号：打了【再按 ]，会出现】。想要别的可以按空格键改选。";
+"Holding a key types it once" = "按住按键不重复输入";
+"Holding a key types it once, so a pause on the keyboard adds nothing. Backspace, Delete and the arrows still repeat." = "按住按键只会打出一次，手停在键盘上想事情也不会多打出一串字。Backspace、Delete 和方向键照样可以按住连续作用。";

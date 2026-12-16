@@ -7,6 +7,7 @@
 #import <string.h>
 
 #import "CVApplicationController.h"
+#import "ChiaKeyKeyRepeat.h"
 #import "CVNotifyController.h"
 #import "NSStringExtension.h"
 #import "OVCTemporaryEnglishSession.h"
@@ -73,6 +74,13 @@ static BOOL OVCResetTemporaryEnglishOnApplicationSwitch() {
   OVKeyValueMap kvm = [OpenVanillaLoader sharedLoader]->configKeyValueMap();
   return kvm.stringValueForKey("ResetTemporaryEnglishOnApplicationSwitch") !=
          "false";
+}
+
+// Defaults to on: holding a key while thinking typed it over and over. Read
+// only for repeated keys, so plain typing never pays for the lookup.
+static BOOL OVCIgnoreKeyRepeat() {
+  OVKeyValueMap kvm = [OpenVanillaLoader sharedLoader]->configKeyValueMap();
+  return kvm.stringValueForKey("IgnoreKeyRepeat") != "false";
 }
 
 static UniChar OVCAsciiDigitForVirtualKeyCode(unsigned short virtualKeyCode) {
@@ -1314,6 +1322,12 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
       [self preferenceAction:self];
       return YES;
     }
+
+    // A key held down types once; see ChiaKeyKeyRepeat.h. Taken here, before
+    // Shift English and the composition, so neither sees the repeats.
+    if ([event isARepeat] &&
+        ChiaKeyShouldDropKeyRepeatEvent(OVCIgnoreKeyRepeat(), event))
+      return YES;
 
     // This keystroke beat deactivateServer:, which means macOS gave up on the
     // switch. Start it ourselves and carry the keys that arrive in the gap.

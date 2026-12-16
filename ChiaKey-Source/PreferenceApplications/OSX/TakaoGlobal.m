@@ -80,6 +80,7 @@ file for terms.
   [_nibGeneralViews release];
   [_candidateStylePopUpButton release];
   [_resetTemporaryEnglishOnApplicationSwitchCheckBox release];
+  [_ignoreKeyRepeatCheckBox release];
   [super dealloc];
 }
 
@@ -148,6 +149,12 @@ file for terms.
   [rows addObject:[self _switchRowFor:_resetTemporaryEnglishOnApplicationSwitchCheckBox
                                  note:LFLSTR(@"Off keeps English mode on as "
                                              @"you move between apps.")]];
+  [rows addObject:[self _switchRowFor:_ignoreKeyRepeatCheckBox
+                                 note:LFLSTR(@"Holding a key types it once, "
+                                             @"so a pause on the keyboard "
+                                             @"adds nothing. Backspace, "
+                                             @"Delete and the arrows still "
+                                             @"repeat.")]];
   [rows addObject:[self _switchRowFor:_applyCapsLockDelayOverrideCheckBox
                                  note:LFLSTR(@"macOS normally wants Caps Lock "
                                              @"held a moment; with this on, a "
@@ -357,6 +364,10 @@ file for terms.
                        valueForKey:@"ResetTemporaryEnglishOnApplicationSwitch"]
                        isEqualToString:@"false"]];
 
+  [_ignoreKeyRepeatCheckBox
+      setIntValue:![[_takaoDictionary valueForKey:@"IgnoreKeyRepeat"]
+                       isEqualToString:@"false"]];
+
 #if (MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_5)
   if ([[_takaoDictionary valueForKey:@"ToggleInputMethodWithControlBackslash"]
           isEqualToString:@"true"])
@@ -457,9 +468,14 @@ file for terms.
   [_takaoDictionary setValue:@"true" forKey:@"ShiftTogglesTemporaryEnglish"];
   [_takaoDictionary setValue:@"true"
                       forKey:@"ResetTemporaryEnglishOnApplicationSwitch"];
+  [_takaoDictionary setValue:@"true" forKey:@"IgnoreKeyRepeat"];
 
   _resetTemporaryEnglishOnApplicationSwitchCheckBox = [[NSButton
       checkboxWithTitle:LFLSTR(@"Reset Shift English mode when switching apps")
+                 target:self
+                 action:@selector(writePreference:)] retain];
+  _ignoreKeyRepeatCheckBox = [[NSButton
+      checkboxWithTitle:LFLSTR(@"Holding a key types it once")
                  target:self
                  action:@selector(writePreference:)] retain];
 
@@ -520,6 +536,9 @@ file for terms.
                     ? @"true"
                     : @"false")
         forKey:@"ResetTemporaryEnglishOnApplicationSwitch"];
+  [_takaoDictionary
+      setValue:([_ignoreKeyRepeatCheckBox intValue] ? @"true" : @"false")
+        forKey:@"IgnoreKeyRepeat"];
 
   if ([_useCtrlBackSlashToggleInputMethod intValue])
     [_takaoDictionary setValue:@"true"

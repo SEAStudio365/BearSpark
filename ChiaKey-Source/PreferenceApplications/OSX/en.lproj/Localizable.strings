@@ -191,3 +191,5 @@
 "Hold Option and press a number key on the top row to type the number, never Bopomofo; add Shift for the symbol above it. Off, Option types the keyboard layout's special characters (™)." = "Hold Option and press a number key on the top row to type the number, never Bopomofo; add Shift for the symbol above it. Off, Option types the keyboard layout's special characters (™).";
 "Close the open bracket" = "Close the open bracket";
 "A closing bracket key types the one that closes the bracket still open: 【 then ] gives 】. Press Space to pick another." = "A closing bracket key types the one that closes the bracket still open: 【 then ] gives 】. Press Space to pick another.";
+"Holding a key types it once" = "Holding a key types it once";
+"Holding a key types it once, so a pause on the keyboard adds nothing. Backspace, Delete and the arrows still repeat." = "Holding a key types it once, so a pause on the keyboard adds nothing. Backspace, Delete and the arrows still repeat.";
