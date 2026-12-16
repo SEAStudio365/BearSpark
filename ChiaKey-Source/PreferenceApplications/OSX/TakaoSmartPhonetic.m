@@ -48,6 +48,7 @@ static BOOL TakaoHasRareCharacterFont(void) {
   [_phoneticDictionary release];
   [_tabCycleShowsReadingCheckBox release];
   [_optionKeyTypesDigitsCheckBox release];
+  [_autoPairBracketsCheckBox release];
   [super dealloc];
 }
 - (void)setUI {
@@ -104,6 +105,11 @@ static BOOL TakaoHasRareCharacterFont(void) {
   [[self optionKeyTypesDigitsCheckBox]
       setIntValue:[optionKeyTypesDigits isEqualToString:@"false"] ? 0 : 1];
 
+  NSString *autoPairBrackets =
+      [_phoneticDictionary valueForKey:@"AutoPairBrackets"];
+  [[self autoPairBracketsCheckBox]
+      setIntValue:[autoPairBrackets isEqualToString:@"false"] ? 0 : 1];
+
   NSString *mixedAlphanumericalEnabled =
       [_phoneticDictionary valueForKey:@"MixedAlphanumericalEnabled"];
   if ([mixedAlphanumericalEnabled isEqualToString:@"true"])
@@ -150,6 +156,7 @@ static BOOL TakaoHasRareCharacterFont(void) {
   [_phoneticDictionary setValue:@"true" forKey:@"ShowAccessoryRow"];
   [_phoneticDictionary setValue:@"false" forKey:@"TabCycleShowsReading"];
   [_phoneticDictionary setValue:@"true" forKey:@"OptionKeyTypesDigits"];
+  [_phoneticDictionary setValue:@"true" forKey:@"AutoPairBrackets"];
   [_phoneticDictionary setValue:@"123456789" forKey:@"CandidateSelectionKeys"];
   [_phoneticDictionary setValue:@"20" forKey:@"ComposingTextBufferSize"];
   LFRetainAssign(_preferenceFilePath,
@@ -214,6 +221,10 @@ static BOOL TakaoHasRareCharacterFont(void) {
       setValue:([[self optionKeyTypesDigitsCheckBox] intValue] ? @"true"
                                                                 : @"false")
         forKey:@"OptionKeyTypesDigits"];
+  [_phoneticDictionary
+      setValue:([[self autoPairBracketsCheckBox] intValue] ? @"true"
+                                                            : @"false")
+        forKey:@"AutoPairBrackets"];
 
   if ([_mixedAlphanumericalCheckBox intValue])
     [_phoneticDictionary setValue:@"true" forKey:@"MixedAlphanumericalEnabled"];
@@ -275,6 +286,14 @@ static BOOL TakaoHasRareCharacterFont(void) {
                    target:self
                    action:@selector(writePreference:)] retain];
   return _optionKeyTypesDigitsCheckBox;
+}
+- (NSButton *)autoPairBracketsCheckBox {
+  if (!_autoPairBracketsCheckBox)
+    _autoPairBracketsCheckBox = [[NSButton
+        checkboxWithTitle:NSLocalizedString(@"Close the open bracket", nil)
+                   target:self
+                   action:@selector(writePreference:)] retain];
+  return _autoPairBracketsCheckBox;
 }
 - (IBAction)setSelectionKey:(id)sender {
   NSString *selectionKeys = [_selectionKeyComboBox stringValue];

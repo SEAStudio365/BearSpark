@@ -17,6 +17,10 @@
 
   <img width="720" alt="按 Tab 把打成中文字的數字換回來" src="Docs/images/tab-tutorial.gif" />
 
+- **英文單字後面直接接中文**：開了中英混打之後，英文單字打完不用按空白，直接接著打注音，例如 `iphone283` 就是「iphone打」。靠內建的英文詞表（[SCOWL](http://wordlist.aspell.net/)，再加上 ChatGPT、YouTube、Dcard 這類科技、品牌詞）判斷哪一段是英文。`room4` 這種英文接數字的打法會照原樣保留。
+- **右括號自動配對**：打了【再按 <kbd>]</kbd>，出現的是】而不是」；巢狀括號也會由內往外配對。這次自動配對不會被記住，下次單按 <kbd>]</kbd> 還是」。偏好設定可以關掉「右括號自動配對」。
+- **Option 加數字直接打數字**：按住 <kbd>Option</kbd> 按上排數字鍵一定是數字，不會變成注音。
+
 - **Emoji 候選**：打「貓」「愛心」「生日」這類詞，候選字裡會出現對應的 Emoji。在偏好設定勾選「候選字顯示 emoji」。
 - **注音本身也是候選**：注音符號放在候選字下面的小方塊，翻到哪一頁都在（展開成大選字窗時不顯示）。需要打出注音時按 <kbd>Tab</kbd> 或直接點。嫌選字窗變高的話，可以在偏好設定取消「選字窗顯示 Tab 切換列」：英文和注音就不顯示在選字窗裡，按 <kbd>Tab</kbd> 會直接在打字的地方依序換成英文、注音，再換回原本的字。
 - **拆字組字**：依筆順打出部件再叫出選字窗，就能組出整個字，例如「水水水」→ 淼、「木木木」→ 森、「日月」→ 明。
@@ -66,6 +70,7 @@
 - [vChewing 唯音輸入法](https://github.com/vChewing/vChewing-macOS)：選字窗樣式與中英混打的參考
 - [Unicode CLDR](https://cldr.unicode.org/)：Emoji 的中文關鍵字（Unicode License v3）
 - [Unicode Unihan](https://www.unicode.org/charts/unihan.html)：擴充區罕用字的讀音（Unicode License v3）
+- [SCOWL](http://wordlist.aspell.net/)（Kevin Atkinson 等人）：中英混打用的英文詞表
 
 原始碼依 BSD-style 授權釋出，詳見 [LICENSE](LICENSE)。熊熊注音不是 Yahoo! 或千秋輸入法的官方產品，未受其贊助、認可或背書。
 

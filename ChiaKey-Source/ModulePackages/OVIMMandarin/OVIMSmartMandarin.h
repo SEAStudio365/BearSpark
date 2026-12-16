@@ -347,6 +347,37 @@ class ManjusriComposer {
     return results;
   }
 
+  // The candidates of the node that covers block index alone (a punctuation
+  // mark just typed), in the lexicon's order; empty when there is none.
+  vector<string> blockCandidates(size_t index) const {
+    vector<string> results;
+    CandidateVector candidates = m_graph.candidatesAtIndex(index + 1, true);
+    for (CandidateVector::const_iterator iter = candidates.begin();
+         iter != candidates.end(); ++iter) {
+      Location loc = (*(*iter).second).location();
+      if (loc.first == index && loc.second == 1)
+        results.push_back((*iter).first.first);
+    }
+    return results;
+  }
+
+  // Shows text for block index, as choosing it in the candidate window would,
+  // but learns nothing from it.
+  bool overrideBlockText(size_t index, const string& text) {
+    CandidateVector candidates = m_graph.candidatesAtIndex(index + 1, true);
+    for (CandidateVector::const_iterator iter = candidates.begin();
+         iter != candidates.end(); ++iter) {
+      const Node& node = *(*iter).second;
+      if (node.location().first != index || node.location().second != 1 ||
+          (*iter).first.first != text)
+        continue;
+      if (!m_graph.overrideNodeCandidate(node, text, false)) return false;
+      update();
+      return true;
+    }
+    return false;
+  }
+
   // The keys candidate of the last collectCandidates() result: its index (npos
   // when there is none), the block it replaces and the keys themselves.
   size_t keysCandidateIndex() const { return m_keysCandidateIndex; }
@@ -612,6 +643,7 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   virtual void startSession(OVLoaderService* loaderService);
   virtual void stopSession(OVLoaderService* loaderService);
   virtual void clear(OVLoaderService* loaderService);
+  // Both track the brackets they commit; see m_committedOpenings.
   virtual bool handleKey(OVKey* key, OVTextBuffer* readingText,
                          OVTextBuffer* composingText,
                          OVCandidateService* candidateService,
@@ -677,10 +709,20 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   bool correctMistypedReading(char c, StringFilter* filter);
   bool mixedReadingIsComposable(StringFilter* filter);
   bool composeAfterLeadingDigits(StringFilter* filter, bool finishedBySpace);
+  bool composeAfterLeadingWord(StringFilter* filter, bool finishedBySpace);
   void flushMixedASCII(bool appendSpace, StringFilter* filter);
   void clearMixedState();
   void finishMixedEdit(OVTextBuffer* readingText, OVTextBuffer* composingText,
                        bool commitNow, OVLoaderService* loaderService);
+
+  // Closing brackets: a punctuation key whose candidates close the innermost
+  // bracket still open shows that closing one ( 【標題 then ] gives 】 ).
+  bool handleKeyUntracked(OVKey* key, OVTextBuffer* readingText,
+                                 OVTextBuffer* composingText,
+                                 OVCandidateService* candidateService,
+                                 OVLoaderService* loaderService);
+  void pairClosingBracket(size_t block);
+  void trackCommittedBrackets(OVTextBuffer* composingText);
 
   OVIMSmartMandarin* m_module;
 
@@ -725,6 +767,14 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   // typed right after it that turns English takes it back (ui3.js).
   string m_correctedKeys;
   size_t m_correctedCursor;
+
+  // Opening brackets already committed and not closed since, innermost last
+  // (at most kMaxCommittedOpenings): 【 sent with Return still pairs with the
+  // ] typed after it. Only what this context committed counts; text in the
+  // app is never read. Forgotten when the app may have moved on without us:
+  // clear() (focus, a click on the composing text), Return, Backspace or the
+  // arrows with nothing composing.
+  vector<string> m_committedOpenings;
 };
 
 class OVIMSmartMandarin : public OVInputMethod {
@@ -770,6 +820,13 @@ class OVIMSmartMandarin : public OVInputMethod {
   // On, Option with a top-row digit types the digit (with Shift, the symbol
   // above it) instead of the keyboard layout's Option character.
   bool m_cfgOptionKeyTypesDigits;
+  // On, a closing bracket key closes the bracket still open; see
+  // OVIMSmartMandarinContext::pairClosingBracket().
+  bool m_cfgAutoPairBrackets;
+  // english-words.txt (SCOWL) and english-words-supplement.txt: each word, in
+  // lower case, to its SCOWL size level (supplement words 0); lower is more
+  // common. Mixed input splits keys into such a word and a syllable.
+  map<string, int> m_englishWords;
   CandidateTable m_emojiTable;
   CandidateTable m_compositionTable;
   // Rare characters (CJK Extension B on) the lexicon lacks, by the absolute

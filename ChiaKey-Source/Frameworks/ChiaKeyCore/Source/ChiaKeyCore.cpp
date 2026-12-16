@@ -125,6 +125,7 @@ void ApplyConfig(const EngineConfig& source, OVKeyValueMap* target) {
   target->setKeyBoolValue("ShowAccessoryRow", source.showAccessoryRow);
   target->setKeyBoolValue("TabCycleShowsReading", source.tabCycleShowsReading);
   target->setKeyBoolValue("OptionKeyTypesDigits", source.optionKeyTypesDigits);
+  target->setKeyBoolValue("AutoPairBrackets", source.autoPairBrackets);
   target->setKeyIntValue("ComposingTextBufferSize",
                          static_cast<int>(source.composingTextBufferSize));
 }

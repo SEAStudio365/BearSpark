@@ -63,6 +63,8 @@ struct EngineConfig {
   bool tabCycleShowsReading = false;
   // On, Option with a top-row digit types the digit (Shift: its symbol).
   bool optionKeyTypesDigits = true;
+  // On, a closing bracket key closes the bracket still open (【 then ] is 】).
+  bool autoPairBrackets = true;
   std::size_t composingTextBufferSize = 20;
 };
 

@@ -668,6 +668,18 @@ static NSView *TakaoNibWideContent(NSArray *wides, NSView *pane) {
                                    @"Bopomofo."),
                             @[ [TakaoSwitch switchMirroring:tabBox] ])];
       }
+      // Bracket pairing goes with the other punctuation and Space behaviour.
+      if ([[checkBox identifier]
+              isEqualToString:@"TakaoSmartPhonetic._showCandidateListWithSpaceCheckBox"] &&
+          [owner isKindOfClass:[TakaoSmartPhonetic class]]) {
+        NSButton *bracketBox = [owner autoPairBracketsCheckBox];
+        [rows addObject:TakaoFormRow(
+                            [bracketBox title],
+                            LFLSTR(@"A closing bracket key types the one that "
+                                   @"closes the bracket still open: 【 then ] "
+                                   @"gives 】. Press Space to pick another."),
+                            @[ [TakaoSwitch switchMirroring:bracketBox] ])];
+      }
       // Option's digits go with mixed input, which also types numbers.
       if ([[checkBox identifier]
               isEqualToString:@"TakaoSmartPhonetic._mixedAlphanumericalCheckBox"] &&

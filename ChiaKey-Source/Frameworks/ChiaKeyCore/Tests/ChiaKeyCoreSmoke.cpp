@@ -575,6 +575,155 @@ bool TypeKeys(ChiaKey::Engine* engine, const char* keys) {
   return true;
 }
 
+bool TypeShifted(ChiaKey::Engine* engine, char key) {
+  ChiaKey::KeyModifiers shift;
+  shift.shift = true;
+  return engine->handleAsciiKey(key, shift);
+}
+
+bool TypeReturn(ChiaKey::Engine* engine) {
+  ChiaKey::KeyEvent returnKey;
+  returnKey.keyCode = 13;
+  return engine->handleKey(returnKey);
+}
+
+// What a run of keys leaves composing, or what it commits when it commits.
+std::string Composed(ChiaKey::Engine* engine, const char* keys) {
+  engine->reset();
+  engine->acknowledgeCommit();
+  if (!TypeKeys(engine, keys)) return "(key not handled)";
+  ChiaKey::EngineState state = engine->snapshot();
+  return state.committedText.size() ? "commit:" + state.committedText
+                                    : state.composingText + "|" +
+                                          state.readingText;
+}
+
+// Mixed input splits an English word from the syllable typed right after it;
+// a closing bracket key closes the bracket still open.
+int RunWordSplitAndBracketSmoke(const std::string& repoRoot,
+                                const std::string& writableDir,
+                                const std::string& lexiconDatabasePath) {
+  ChiaKey::EnginePaths paths;
+  paths.loadedPath = repoRoot + "/ChiaKey-Source";
+  paths.resourcePath = repoRoot + "/ChiaKey-Source";
+  paths.writablePath = writableDir;
+  paths.lexiconDatabasePath = lexiconDatabasePath;
+
+  ChiaKey::EngineConfig config;
+  config.mixedAlphanumericalEnabled = true;
+  std::string errorMessage;
+  std::unique_ptr<ChiaKey::Engine> engine =
+      ChiaKey::Engine::Create(paths, config, &errorMessage);
+  if (!engine) return Fail("failed to create mixed engine: " + errorMessage);
+
+  const struct {
+    const char* keys;
+    const char* expected;
+  } splits[] = {
+      // a word, then a toned syllable
+      {"iphone283", "iphone打|"},
+      // the supplement's word, longer than the SCOWL word inside it (chat)
+      {"chatgptji3", "chatgpt我|"},
+      // Space finishes a first-tone syllable that has a letter and a digit
+      {"iphoneru8 ", "iphone加|"},
+      // the keys before the tone are a word: a room number
+      {"room4", "|room4"},
+      // English typed in full is committed as typed
+      {"teamwork ", "commit:teamwork "},
+      // a digits-only syllable finished by Space is a name with a number
+      {"covid19 ", "commit:covid19 "},
+  };
+  for (const auto& split : splits) {
+    std::string got = Composed(engine.get(), split.keys);
+    if (got != split.expected) {
+      return Fail(std::string("mixed input ") + split.keys + ": expected " +
+                  split.expected + ", got " + got);
+    }
+  }
+
+  // Shift+[ types 『 and ] then types 』, not its usual 」.
+  engine->reset();
+  engine->acknowledgeCommit();
+  if (!TypeShifted(engine.get(), '{') || !TypeKeys(engine.get(), "su3]"))
+    return Fail("brackets: a key was not handled");
+  if (engine->snapshot().composingText != "『你』")
+    return Fail("expected 『你』, got " + engine->snapshot().composingText);
+
+  // Nested: 「你『好 then ] ] closes the inner one first.
+  engine->reset();
+  if (!TypeKeys(engine.get(), "[su3") || !TypeShifted(engine.get(), '{') ||
+      !TypeKeys(engine.get(), "cl3]]"))
+    return Fail("nested brackets: a key was not handled");
+  if (engine->snapshot().composingText != "「你『好』」")
+    return Fail("expected 「你『好』」, got " + engine->snapshot().composingText);
+
+  // 【 picked from the window, then ]: 【你】.
+  engine->reset();
+  if (!TypeKeys(engine.get(), "[ "))
+    return Fail("picked bracket: a key was not handled");
+  {
+    const std::vector<std::string>& candidates =
+        engine->snapshot().candidateState.candidates;
+    std::size_t at = 0;
+    while (at < candidates.size() && candidates[at] != "【") at++;
+    if (at == candidates.size()) return Fail("【 is not among the candidates of [");
+    if (!engine->selectCandidate(at)) return Fail("could not pick 【");
+  }
+  if (!TypeKeys(engine.get(), "su3]"))
+    return Fail("picked bracket: a key was not handled");
+  if (engine->snapshot().composingText != "【你】")
+    return Fail("expected 【你】, got " + engine->snapshot().composingText);
+
+  // Nothing open: ] types 」 as always, and the pairing above was not learned.
+  engine->reset();
+  if (!TypeKeys(engine.get(), "su3]"))
+    return Fail("lone ]: a key was not handled");
+  if (engine->snapshot().composingText != "你」")
+    return Fail("expected 你」, got " + engine->snapshot().composingText);
+
+  // The opening bracket already committed with Return still pairs.
+  engine->reset();
+  engine->acknowledgeCommit();
+  if (!TypeShifted(engine.get(), '{') || !TypeKeys(engine.get(), "su3") ||
+      !TypeReturn(engine.get()))
+    return Fail("committed bracket: a key was not handled");
+  if (engine->snapshot().committedText != "『你")
+    return Fail("expected 『你 committed, got " +
+                engine->snapshot().committedText);
+  engine->acknowledgeCommit();
+  if (!TypeKeys(engine.get(), "cl3]"))
+    return Fail("committed bracket: ] was not handled");
+  if (engine->snapshot().composingText != "好』")
+    return Fail("expected 好』 after a committed 『, got " +
+                engine->snapshot().composingText);
+  // Backspace with nothing composing edits the app's text: a committed
+  // bracket no longer counts.
+  if (!TypeReturn(engine.get())) return Fail("return was not handled");
+  engine->acknowledgeCommit();
+  if (!TypeShifted(engine.get(), '{') || !TypeReturn(engine.get()))
+    return Fail("second committed bracket: a key was not handled");
+  engine->acknowledgeCommit();
+  ChiaKey::KeyEvent backspace;
+  backspace.keyCode = 8;
+  engine->handleKey(backspace);
+  if (!TypeKeys(engine.get(), "su3]"))
+    return Fail("after backspace: a key was not handled");
+  if (engine->snapshot().composingText != "你」")
+    return Fail("expected 你」 once Backspace reached the app, got " +
+                engine->snapshot().composingText);
+
+  // Off, ] types 」 whatever is open.
+  config.autoPairBrackets = false;
+  engine = ChiaKey::Engine::Create(paths, config, &errorMessage);
+  if (!engine) return Fail("failed to create engine: " + errorMessage);
+  if (!TypeShifted(engine.get(), '{') || !TypeKeys(engine.get(), "su3]"))
+    return Fail("pairing off: a key was not handled");
+  if (engine->snapshot().composingText != "『你」")
+    return Fail("expected 『你」 with pairing off, got " +
+                engine->snapshot().composingText);
+  return 0;
+}
+
 int RunRuntimeSmoke(const std::string& repoRoot, const std::string& writableDir,
                     const std::string& lexiconDatabasePath) {
   ChiaKey::RuntimePaths paths;
@@ -1136,6 +1285,9 @@ int main(int argc, char* argv[]) {
   if (int result = RunCSmoke(repoRoot, writableDir, lexiconDatabasePath))
     return result;
   if (int result = RunRuntimeSmoke(repoRoot, writableDir, lexiconDatabasePath))
+    return result;
+  if (int result = RunWordSplitAndBracketSmoke(repoRoot, writableDir,
+                                               lexiconDatabasePath))
     return result;
   if (int result = RunCRuntimeSmoke(repoRoot, writableDir, lexiconDatabasePath))
     return result;

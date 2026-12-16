@@ -38,6 +38,7 @@ file for terms.
   NSTextField *_rareCharacterFontNoteLabel;  // not retained: the form owns it
   NSButton *_tabCycleShowsReadingCheckBox;  // made in code, not in the nibs
   NSButton *_optionKeyTypesDigitsCheckBox;  // made in code, not in the nibs
+  NSButton *_autoPairBracketsCheckBox;      // made in code, not in the nibs
 }
 // Whether Tab shows the Bopomofo before the candidates; the form puts it
 // under the accessory row's switch.
@@ -45,6 +46,9 @@ file for terms.
 // Whether Option with a number key types the number; the form puts it under
 // the mixed input switch.
 - (NSButton *)optionKeyTypesDigitsCheckBox;
+// Whether a closing bracket key closes the bracket still open; the form puts
+// it under the Space key's switch.
+- (NSButton *)autoPairBracketsCheckBox;
 // The rare characters' font row, which the form builds under their switch:
 // its note says whether a font for them is installed.
 - (NSString *)rareCharacterFontNote;

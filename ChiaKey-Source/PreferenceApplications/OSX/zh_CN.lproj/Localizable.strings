@@ -159,3 +159,5 @@
 "Off keeps English mode on as you move between apps." = "关闭后，在不同 App 之间切换时会维持 Shift 英文模式。";
 "Option with a number key types the number" = "Option + 数字键直接打数字";
 "Hold Option and press a number key on the top row to type the number, never Bopomofo; add Shift for the symbol above it. Off, Option types the keyboard layout's special characters (™)." = "按住 Option 按上排数字键，一定打出数字，不会变成注音；再加按 Shift 打出键上的符号。关掉的话，Option 会按键盘布局打出特殊符号（例如 ™）。";
+"Close the open bracket" = "右括号自动配对";
+"A closing bracket key types the one that closes the bracket still open: 【 then ] gives 】. Press Space to pick another." = "按下右括号键时，自动打出能闭合前面那个左括号的右括号：打了【再按 ]，会出现】。想要别的可以按空格键改选。";
