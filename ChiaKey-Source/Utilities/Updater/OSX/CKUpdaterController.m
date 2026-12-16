@@ -6,8 +6,6 @@
 
 #import "ChiaKeyUpdateService.h"
 
-static const NSInteger kCKUpdateSoakPeriodDays = 3;
-
 // A window that covers an entire display, menu bar included, means the user is
 // in full screen or presenting. Interrupting that with a modal update prompt
 // is worse than waiting for the next check.
@@ -283,10 +281,6 @@ static BOOL CKFrontmostApplicationIsFullScreen(void) {
 
       if (!_userRequested) {
         if ([_service isVersionSkipped:[release tag]]) {
-          [self _quit];
-          return;
-        }
-        if (![_service release:release hasSettledForDays:kCKUpdateSoakPeriodDays]) {
           [self _quit];
           return;
         }

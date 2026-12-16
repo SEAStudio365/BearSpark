@@ -63,12 +63,6 @@ extern NSString *const ChiaKeyIncludeBetaReleasesDefaultsKey;
                              completion:(void (^)(ChiaKeyUpdateRelease *release,
                                                   NSError *error))completion;
 
-// The soak period: a release younger than this is ignored entirely, leaving
-// room to pull a compromised build before clients act on it. Re-evaluated on
-// every check against freshly fetched metadata, never against a cached tag.
-- (BOOL)release:(ChiaKeyUpdateRelease *)release
-    hasSettledForDays:(NSInteger)days;
-
 - (BOOL)isVersionSkipped:(NSString *)tag;
 - (void)skipVersion:(NSString *)tag;
 

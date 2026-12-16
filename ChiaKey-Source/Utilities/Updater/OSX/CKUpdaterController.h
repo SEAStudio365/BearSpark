@@ -20,8 +20,8 @@
   BOOL _userRequested;
 }
 
-// YES when a human asked for the check, which disables the quiet-hours and
-// soak-period suppressions that only make sense for automatic runs.
+// YES when a human asked for the check, which disables the skipped-version and
+// full-screen suppressions that only make sense for automatic runs.
 @property(nonatomic, assign) BOOL userRequested;
 
 @end

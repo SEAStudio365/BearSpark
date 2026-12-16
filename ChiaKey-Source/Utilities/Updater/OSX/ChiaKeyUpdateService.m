@@ -298,17 +298,6 @@ static NSComparisonResult CKCompareIdentifier(NSString *lhs, NSString *rhs) {
   return NSOrderedSame;
 }
 
-- (BOOL)release:(ChiaKeyUpdateRelease *)release
-    hasSettledForDays:(NSInteger)days {
-  NSDate *publishedAt = [release publishedAt];
-  // No usable timestamp means we cannot prove the soak period elapsed, so
-  // treat it as too new rather than waving it through.
-  if (!publishedAt) return NO;
-
-  return [[NSDate date] timeIntervalSinceDate:publishedAt] >=
-         (NSTimeInterval)days * 24.0 * 60.0 * 60.0;
-}
-
 #pragma mark Release lookup
 
 - (NSError *)_errorWithDescription:(NSString *)description
