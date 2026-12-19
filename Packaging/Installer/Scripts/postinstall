@@ -1,7 +1,6 @@
 #!/bin/sh
 
 APP_REL="Library/Input Methods/BearSpark.app"
-LEGACY_REL="Library/Input Methods/千秋輸入法.app"
 EXPECTED_BUNDLE_ID="com.seastudio.inputmethod.BearSpark"
 # Scripts/build-release-package.sh rewrites the assignment line below with the
 # package's CFBundleVersion -- only that line, so the placeholder literal in
@@ -25,8 +24,7 @@ console_user=""
 console_home=""
 console_uid=""
 if [ -z "${SANDBOX_DIR}" ]; then
-  /usr/bin/pkill -x ChiaKey >/dev/null 2>&1 || true
-  /usr/bin/pkill -x 千秋輸入法 >/dev/null 2>&1 || true
+  /usr/bin/pkill -x BearSpark >/dev/null 2>&1 || true
   /usr/bin/pkill -f '/Library/Input Methods/BearSpark.app/Contents/MacOS/BearSpark' >/dev/null 2>&1 || true
   /usr/bin/pkill -f '/Users/.*/Library/Input Methods/BearSpark.app/Contents/MacOS/BearSpark' >/dev/null 2>&1 || true
 
@@ -62,12 +60,12 @@ canon() {
 target_root="$(printf '%s' "${2:-}" | /usr/bin/sed 's:/*$::')"
 
 fail() {
-  echo "ChiaKey postinstall: $*" >&2
+  echo "BearSpark postinstall: $*" >&2
   exit 1
 }
 
 # The bundle this run must have installed: the chosen destination, and only
-# that. If PackageKit relocated the payload somewhere else (issue #25), the
+# that. If PackageKit relocated the payload somewhere else (ChiaKey issue #25), the
 # honest outcome is a failed install, never registering some stale copy that
 # happens to lie around.
 keep_app="${target_root}/${APP_REL}"
@@ -92,7 +90,7 @@ if [ "${EXPECTED_VERSION}" != "__COMPONENT_VERSION__" ]; then
     newest="$(printf '%s\n%s\n' "${EXPECTED_VERSION}" "${installed_version}" |
       /usr/bin/sort -V 2>/dev/null | /usr/bin/tail -n 1)"
     if [ -n "${installed_version}" ] && [ "${newest}" = "${installed_version}" ]; then
-      fail "a newer ChiaKey (${installed_version}) is already installed at ${keep_app}; this package carries ${EXPECTED_VERSION} and PackageKit kept the newer bundle. Remove the installed copy first if you meant to go back to ${EXPECTED_VERSION}."
+      fail "a newer BearSpark (${installed_version}) is already installed at ${keep_app}; this package carries ${EXPECTED_VERSION} and PackageKit kept the newer bundle. Remove the installed copy first if you meant to go back to ${EXPECTED_VERSION}."
     fi
     fail "expected version ${EXPECTED_VERSION} at ${keep_app}, found ${installed_version:-<none>}; the payload did not land where this package installed."
   fi
@@ -108,12 +106,12 @@ remove_duplicate() {
   if [ -n "${keep_canon}" ] && [ "${target_canon}" = "${keep_canon}" ]; then
     return 0
   fi
-  echo "ChiaKey postinstall: removing duplicate copy at ${target}" >&2
+  echo "BearSpark postinstall: removing duplicate copy at ${target}" >&2
   # A per-user install cannot delete the system-domain copy. Say so instead of
   # failing: the registration below re-points TIS at the copy we kept, so the
   # leftover bundle is stale but harmless.
   if ! /bin/rm -rf "${target}" 2>/dev/null; then
-    echo "ChiaKey postinstall: could not remove ${target} (no permission?)" >&2
+    echo "BearSpark postinstall: could not remove ${target} (no permission?)" >&2
   fi
 }
 
@@ -121,22 +119,20 @@ remove_duplicate() {
 # Scoped to what this install owns: as root, sweeping /Users/* would delete
 # other accounts' installs.
 remove_duplicate "${system_domain}/${APP_REL}"
-remove_duplicate "${system_domain}/${LEGACY_REL}"
 for home in "${target_root}" "${console_home}"; do
   [ -n "${home}" ] || continue
   [ -d "${home}" ] || continue
   remove_duplicate "${home}/${APP_REL}"
-  remove_duplicate "${home}/${LEGACY_REL}"
 done
 
 # Still shadows the system-wide copy for that account, so say so.
 for home in "${users_dir}"/*; do
   [ -d "${home}" ] || continue
-  for rel in "${APP_REL}" "${LEGACY_REL}"; do
+  for rel in "${APP_REL}"; do
     [ -e "${home}/${rel}" ] || continue
     other_canon="$(canon "${home}/${rel}" || true)"
     [ "${other_canon}" = "${keep_canon}" ] && continue
-    echo "ChiaKey postinstall: leaving another account's copy in place: ${home}/${rel}" >&2
+    echo "BearSpark postinstall: leaving another account's copy in place: ${home}/${rel}" >&2
   done
 done
 
@@ -151,7 +147,7 @@ package_script='
 data="$1/Library/Application Support/BearSpark"
 # it also holds what the user types, so it is created private as the IME does
 [ -d "${data}" ] || /bin/mkdir -p -m 700 "${data}" || exit 1
-scratch="$(/usr/bin/mktemp -d /private/tmp/chiakey-probes.XXXXXX)" || exit 1
+scratch="$(/usr/bin/mktemp -d /private/tmp/bearspark-probes.XXXXXX)" || exit 1
 "$2" install-bundled --root "${data}/LexiconV2" --from "$3" \
   --resources "$4" --scratch "${scratch}"
 status=$?
@@ -166,7 +162,7 @@ if [ -x "${package_tool}" ] && [ -d "${package_from}" ]; then
 
   package_status=""
   if [ -z "${package_home}" ] || [ ! -d "${package_home}" ]; then
-    echo "ChiaKey postinstall: no user home to install the lexicon package into; the IME will install it" >&2
+    echo "BearSpark postinstall: no user home to install the lexicon package into; the IME will install it" >&2
   elif [ "$(/usr/bin/id -u)" = "0" ]; then
     # as root the package would be root-owned and the IME could never replace it
     if [ -n "${console_uid}" ] && [ "${package_home}" = "${console_home}" ]; then
@@ -175,7 +171,7 @@ if [ -x "${package_tool}" ] && [ -d "${package_from}" ]; then
         "${package_from}" "${package_resources}" >&2
       package_status=$?
     else
-      echo "ChiaKey postinstall: not installing the lexicon package into ${package_home} as root; the IME will install it" >&2
+      echo "BearSpark postinstall: not installing the lexicon package into ${package_home} as root; the IME will install it" >&2
     fi
   else
     /bin/sh -c "${package_script}" sh "${package_home}" "${package_tool}" \
@@ -184,17 +180,17 @@ if [ -x "${package_tool}" ] && [ -d "${package_from}" ]; then
   fi
   # 3: an installed package is already usable
   if [ -n "${package_status}" ] && [ "${package_status}" != "0" ] && [ "${package_status}" != "3" ]; then
-    echo "ChiaKey postinstall: lexicon package install exited with ${package_status}; the IME will install it" >&2
+    echo "BearSpark postinstall: lexicon package install exited with ${package_status}; the IME will install it" >&2
   fi
 fi
 
 # Sandboxed apps keep their own input source cache and rebuild it only after a
-# reboot, so LINE or Safari would not find a new ChiaKey even after a logout
+# reboot, so LINE or Safari would not find a new BearSpark even after a logout
 # (issues #6 and #122). Caches that already list the app are left alone.
 # "$2" is the account to delete as when this runs as root.
 clear_stale_input_source_caches() {
   if [ -z "$1" ] || [ ! -d "$1" ]; then
-    echo "ChiaKey postinstall: no user cache directory; leaving app caches alone" >&2
+    echo "BearSpark postinstall: no user cache directory; leaving app caches alone" >&2
     return 0
   fi
   # find does not follow symlinks, so nothing outside the directory is touched.
@@ -204,7 +200,7 @@ clear_stale_input_source_caches() {
     /usr/bin/grep -aqF "/BearSpark.app" "${kbdx}" && continue
     ${2:+/usr/bin/sudo -u "$2"} /bin/rm -f "${kbdx}" "${kbdx%.kbdx}" \
       </dev/null 2>/dev/null ||
-      echo "ChiaKey postinstall: could not clear ${kbdx}" >&2
+      echo "BearSpark postinstall: could not clear ${kbdx}" >&2
   done
 }
 
@@ -220,7 +216,7 @@ elif [ -n "${console_uid}" ]; then
 fi
 
 app_bin="${keep_app}/Contents/MacOS/BearSpark"
-echo "ChiaKey postinstall: registering input source with ${app_bin}" >&2
+echo "BearSpark postinstall: registering input source with ${app_bin}" >&2
 # A system-wide install runs this as root. launchctl asuser only adopts the
 # console user's Mach bootstrap, not their uid, so sudo -u drops privilege as
 # well -- otherwise TIS registers the input source for root, not the user. A
@@ -247,7 +243,7 @@ else
   install_output="$("${app_bin}" install ${wait_flag})"
   install_status=$?
 fi
-echo "ChiaKey postinstall: ChiaKey install exited with ${install_status}: $(echo "${install_output}" | /usr/bin/tr '\n' ' ')" >&2
+echo "BearSpark postinstall: BearSpark install exited with ${install_status}: $(echo "${install_output}" | /usr/bin/tr '\n' ' ')" >&2
 # A killed approval wait -- the user losing patience, arriving here as 143 for
 # SIGTERM, 128+n for any signal -- leaves a perfectly good install behind, and
 # the conclusion pane already explains how to add the input source by hand, so

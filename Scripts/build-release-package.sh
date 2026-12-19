@@ -32,7 +32,7 @@ APP_NAME="BearSpark.app"
 PROCESS_NAME="BearSpark"
 CONFIGURATION="${CONFIGURATION:-Release}"
 DEFAULT_TMP_DIR="${TMPDIR:-/tmp}"
-WORK_DIR="${WORK_DIR:-${DEFAULT_TMP_DIR%/}/ChiaKeyReleasePackage}"
+WORK_DIR="${WORK_DIR:-${DEFAULT_TMP_DIR%/}/BearSparkReleasePackage}"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-${WORK_DIR}/DerivedData}"
 OUTPUT_DIR="${OUTPUT_DIR:-${ROOT_DIR}/artifacts/release}"
 APP_SIGN_IDENTITY="${APP_SIGN_IDENTITY:--}"
@@ -57,7 +57,7 @@ usage() {
   cat <<EOF
 Usage: Scripts/build-release-package.sh [options]
 
-Build a release installer package for ChiaKey.
+Build a release installer package for BearSpark.
 
 The generated package installs (per-user, no admin prompt):
   ~/Library/Input Methods/${APP_NAME}
@@ -292,10 +292,10 @@ BUILT_APP="${DERIVED_DATA_PATH}/Build/Products/${CONFIGURATION}/${APP_NAME}"
 BUILT_RESOURCES="${BUILT_APP}/Contents/Resources"
 STAGE_ROOT="${WORK_DIR}/pkg-root"
 PKG_SCRIPTS_DIR="${WORK_DIR}/pkg-scripts"
-COMPONENT_PKG="${WORK_DIR}/ChiaKey-component.pkg"
-COMPONENT_PLIST="${WORK_DIR}/ChiaKey-component.plist"
-EXPANDED_COMPONENT_DIR="${WORK_DIR}/ChiaKey-component-expanded"
-CLEAN_COMPONENT_PKG="${WORK_DIR}/ChiaKey-component-clean.pkg"
+COMPONENT_PKG="${WORK_DIR}/BearSpark-component.pkg"
+COMPONENT_PLIST="${WORK_DIR}/BearSpark-component.plist"
+EXPANDED_COMPONENT_DIR="${WORK_DIR}/BearSpark-component-expanded"
+CLEAN_COMPONENT_PKG="${WORK_DIR}/BearSpark-component-clean.pkg"
 CLEAN_COMPONENT_PKG_NAME="$(basename "${CLEAN_COMPONENT_PKG}")"
 DISTRIBUTION_FILE="${WORK_DIR}/Distribution.xml"
 PRODUCT_RESOURCES_DIR="${WORK_DIR}/product-resources"
@@ -442,9 +442,9 @@ run /usr/bin/codesign --verify --deep --strict "${BUILT_APP}"
 VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "${BUILT_APP}/Contents/Info.plist")"
 if [[ -z "${PKG_NAME}" ]]; then
   if [[ -z "${INSTALLER_SIGN_IDENTITY}" ]]; then
-    PKG_NAME="ChiaKey-${VERSION}-unsigned.pkg"
+    PKG_NAME="BearSpark-${VERSION}-unsigned.pkg"
   else
-    PKG_NAME="ChiaKey-${VERSION}.pkg"
+    PKG_NAME="BearSpark-${VERSION}.pkg"
   fi
 fi
 
@@ -458,7 +458,7 @@ run /usr/bin/find "${STAGE_ROOT}" -name ".DS_Store" -delete
 run /usr/bin/xattr -cr "${STAGE_ROOT}"
 
 # Inject the package version so postinstall can refuse a payload that did not
-# land where this package installed (issue #25). Only the assignment line is
+# land where this package installed (ChiaKey issue #25). Only the assignment line is
 # rewritten: a global replace would also rewrite the placeholder literal the
 # script compares against, silently disabling the check.
 print_command /usr/bin/sed -e "s|^EXPECTED_VERSION=.*|EXPECTED_VERSION=\"${VERSION}\"|" \
@@ -474,7 +474,7 @@ run /bin/chmod 755 "${PKG_SCRIPTS_DIR}/postinstall"
 # pkgbuild emits <relocate> bundle rules for every bundle in the payload. With
 # those rules present PackageKit may redirect the payload onto any existing
 # copy with the same bundle id -- e.g. a Downloads backup -- even though the
-# top-level relocatable attribute already reads "false" (issue #25). Analyze
+# top-level relocatable attribute already reads "false" (ChiaKey issue #25). Analyze
 # the staged root and force every bundle entry non-relocatable (and not
 # version-checked, so the payload always overwrites) before handing the plist
 # back to pkgbuild. That still leaves an empty <relocate/> element behind, so

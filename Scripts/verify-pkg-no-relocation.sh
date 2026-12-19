@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Verify that a ChiaKey installer package carries no PackageKit relocation
-# metadata (issue #25).
+# Verify that a BearSpark installer package carries no PackageKit relocation
+# metadata (ChiaKey issue #25).
 #
 # A component whose PackageInfo lists <relocate> bundle rules lets PackageKit
 # redirect the payload onto any existing copy with the same bundle id -- e.g. a
@@ -47,15 +47,15 @@ check_package_info() {
   [ -f "${package_info}" ] || fail "${label}: no PackageInfo at ${package_info}"
   if /usr/bin/grep -q '<relocate' "${package_info}"; then
     /usr/bin/grep -n '<relocate' "${package_info}" >&2 || true
-    fail "${label}: PackageInfo carries <relocate> rules; PackageKit could redirect the payload onto another copy (issue #25)"
+    fail "${label}: PackageInfo carries <relocate> rules; PackageKit could redirect the payload onto another copy (ChiaKey issue #25)"
   fi
   if /usr/bin/grep -q 'relocatable="true"' "${package_info}"; then
-    fail "${label}: PackageInfo is relocatable; PackageKit could redirect the payload (issue #25)"
+    fail "${label}: PackageInfo is relocatable; PackageKit could redirect the payload (ChiaKey issue #25)"
   fi
   # A version-checked bundle lets PackageKit keep a newer copy and skip the
   # payload, which the postinstall placement check reports as a failed install.
   if /usr/bin/grep -q '<bundle-version>' "${package_info}"; then
-    fail "${label}: PackageInfo version-checks its bundles; PackageKit could skip the payload for a newer copy on disk (issue #25)"
+    fail "${label}: PackageInfo version-checks its bundles; PackageKit could skip the payload for a newer copy on disk (ChiaKey issue #25)"
   fi
   echo "OK ${label}: no relocation metadata"
 }
@@ -104,7 +104,7 @@ verify_pkg() {
   local pkg="$1"
 
   [ -f "${pkg}" ] || fail "no such package: ${pkg}"
-  WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/chiakey-verify-pkg.XXXXXX")"
+  WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/bearspark-verify-pkg.XXXXXX")"
 
   local checked=0
   local nested name

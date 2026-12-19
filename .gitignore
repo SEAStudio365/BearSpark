@@ -240,3 +240,9 @@ __pycache__/
 
 # written by chiakey_lexicon_package_tests when run without a directory argument
 ChiaKey-Source/Frameworks/ChiaKeyCore/lexicon-package/
+
+# Kept on the maintainer's Mac, out of the repository: the sentence
+# regression corpus and results, and personal helper scripts.
+Scripts/tests/sentence-regression/
+Scripts/gemini-summarize.sh
+Scripts/log-symbol-hover.sh

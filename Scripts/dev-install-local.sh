@@ -12,29 +12,32 @@ UNITTEST_COPYING_FILE="${ROOT_DIR}/ChiaKey-Source/ExternalLibraries/UnitTest++/C
 EXPAT_COPYING_FILE="${ROOT_DIR}/ChiaKey-Source/ExternalLibraries/expat/COPYING"
 ZLIB_README_FILE="${ROOT_DIR}/ChiaKey-Source/ExternalLibraries/zlib/README"
 OPENCC_LICENSE_FILE="${ROOT_DIR}/ChiaKey-Source/ModulePackages/OVOFHanConvert/OpenCC/LICENSE"
+UNINSTALL_SCRIPT="${ROOT_DIR}/Scripts/uninstall.sh"
 USER_SUPPORT_DIR="${HOME}/Library/Application Support/BearSpark"
 USER_PREFERENCES_DIR="${HOME}/Library/Preferences"
 SCHEME="Takao-All"
 # Name of the product Xcode builds; also the release bundle name.
 APP_NAME="BearSpark.app"
 PROCESS_NAME="BearSpark"
-LEGACY_APP_NAME="千秋輸入法.app"
-LEGACY_PROCESS_NAME="千秋輸入法"
 
 # The dev install ships as a distinct input method
 DEV_APP_NAME="BearSparkDev.app"
 DEV_BUNDLE_ID="com.seastudio.inputmethod.BearSparkDev"
-DEV_CONNECTION_NAME="ChiaKeyDev_1_Connection"
+# Sandboxed clients (LINE, App Store apps) only look up "<bundle id>_Connection";
+# any other name works in ordinary apps but leaves those with no input method.
+DEV_CONNECTION_NAME="${DEV_BUNDLE_ID}_Connection"
 # Stamped into the sentence log so each row says which engine produced it.
 BUILD_COMMIT="$(git -C "${ROOT_DIR}" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 if [[ -n "$(git -C "${ROOT_DIR}" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
   BUILD_COMMIT="${BUILD_COMMIT}-dirty"
 fi
-DEV_DISPLAY_NAME="千秋輸入法 (Dev)"
+# Set apart from the release "熊熊注音": once both are installed, Keyboard
+# settings and the input menu would otherwise list two identical entries.
+DEV_DISPLAY_NAME="熊熊注音 開發版"
 
 CONFIGURATION="${CONFIGURATION:-Debug}"
 DEFAULT_TMP_DIR="${TMPDIR:-/tmp}"
-DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-${DEFAULT_TMP_DIR%/}/ChiaKeyDevInstall}"
+DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-${DEFAULT_TMP_DIR%/}/BearSparkDevInstall}"
 INSTALL_DIR="${HOME}/Library/Input Methods"
 SKIP_BUILD=0
 DRY_RUN=0
@@ -43,6 +46,12 @@ LEXICON_V2_FROM=""
 # the pinned package is ~170 MB; fetched once per pin, not per install
 LEXICON_V2_CACHE="${HOME}/Library/Caches/ChiaKeyDevInstall/LexiconV2"
 RESET_USER_STATE=0
+# Who signs the dev build: "auto" picks the first Developer ID Application
+# identity in the keychain, "-" forces ad hoc. A real identity matters to
+# firewalls such as Little Snitch: an ad-hoc build is known only by its
+# checksum, so every rebuild looks like a tampered program the moment the
+# preferences app checks for updates.
+DEV_SIGN_IDENTITY="${BEARSPARK_DEV_SIGN_IDENTITY:-auto}"
 
 usage() {
   cat <<EOF
@@ -61,9 +70,11 @@ Options:
   --lexicon-v2-from DIR          Bundle the pinned V2 package from DIR instead
                                  of fetching it with gh (cached in
                                  ${LEXICON_V2_CACHE}).
-  --reset-user-state             Clear ChiaKey prefs, user DBs, and lexicon DBs before install.
+  --reset-user-state             Clear BearSpark prefs, user DBs, and lexicon DBs before install.
   --dry-run                      Print commands without changing the system.
   --open-settings                Open Keyboard settings after install.
+  --ad-hoc                       Sign ad hoc instead of with a Developer ID
+                                 (also: BEARSPARK_DEV_SIGN_IDENTITY=-).
   -h, --help                     Show this help.
 EOF
 }
@@ -291,6 +302,10 @@ while [[ $# -gt 0 ]]; do
       OPEN_SETTINGS=1
       shift
       ;;
+    --ad-hoc)
+      DEV_SIGN_IDENTITY="-"
+      shift
+      ;;
     -h|--help)
       usage
       exit 0
@@ -311,6 +326,19 @@ case "${CONFIGURATION}" in
     ;;
 esac
 
+if [[ "${DEV_SIGN_IDENTITY}" == "auto" ]]; then
+  # The SHA-1 hash, not the name: two certificates may share a name.
+  DEV_SIGN_IDENTITY="$(/usr/bin/security find-identity -v -p codesigning 2>/dev/null |
+    /usr/bin/awk '/"Developer ID Application:/ { print $2; exit }')"
+  if [[ -z "${DEV_SIGN_IDENTITY}" ]]; then
+    echo "No Developer ID Application identity found; signing ad hoc." >&2
+    DEV_SIGN_IDENTITY="-"
+  fi
+fi
+# A Developer ID signature needs a secure timestamp from Apple's server, which
+# a dev build has no use for and which fails offline.
+DEV_SIGN_ARGS=(--sign "${DEV_SIGN_IDENTITY}" --timestamp=none)
+
 BUILT_APP="${DERIVED_DATA_PATH}/Build/Products/${CONFIGURATION}/${APP_NAME}"
 BUILT_RESOURCES="${BUILT_APP}/Contents/Resources"
 INSTALL_APP="${INSTALL_DIR}/${DEV_APP_NAME}"
@@ -323,7 +351,6 @@ cleanup_staging() {
   fi
 }
 trap cleanup_staging EXIT
-LEGACY_INSTALL_APP="${INSTALL_DIR}/${LEGACY_APP_NAME}"
 # Older revisions of this script installed the dev build under the release
 # name; remove that stale copy so it does not linger as a second registration.
 STALE_DEV_INSTALL_APP="${INSTALL_DIR}/${APP_NAME}"
@@ -374,28 +401,31 @@ run /usr/bin/ditto "${DATA_TABLES_DIR}" "${BUILT_RESOURCES}/DataTables"
 # a reused build product may still carry a V1 database from an older run
 run /bin/rm -rf "${BUILT_RESOURCES}/Databases" "${BUILT_RESOURCES}/Scripts/install-lexicon-release.sh"
 
+# The preferences pane's "Uninstall BearSpark…" runs this; without it the
+# button only reports that the uninstaller is missing.
+if [[ "${DRY_RUN}" == "1" || -f "${UNINSTALL_SCRIPT}" ]]; then
+  run /bin/mkdir -p "${BUILT_RESOURCES}/Scripts"
+  run /bin/cp "${UNINSTALL_SCRIPT}" "${BUILT_RESOURCES}/Scripts/uninstall.sh"
+fi
+
 copy_legal_notices
 bundle_lexicon_v2
 
 if [[ "${RESET_USER_STATE}" == "1" ]]; then
   run_allow_fail /usr/bin/pkill -f "${DEV_APP_NAME}/Contents/MacOS/${PROCESS_NAME}"
-  run_allow_fail /usr/bin/pkill -f "${LEGACY_APP_NAME}/Contents/MacOS/${LEGACY_PROCESS_NAME}"
   reset_user_state
 fi
 
 run /bin/mkdir -p "${INSTALL_DIR}"
 
 if [[ "${DRY_RUN}" == "1" ]]; then
-  STAGED_APP="${HOME}/Library/.ChiaKeyDevInstall.DRYRUN/${DEV_APP_NAME}"
+  STAGED_APP="${HOME}/Library/.BearSparkDevInstall.DRYRUN/${DEV_APP_NAME}"
 else
-  STAGING_DIR="$(/usr/bin/mktemp -d "${HOME}/Library/.ChiaKeyDevInstall.XXXXXX")"
+  STAGING_DIR="$(/usr/bin/mktemp -d "${HOME}/Library/.BearSparkDevInstall.XXXXXX")"
   STAGED_APP="${STAGING_DIR}/${DEV_APP_NAME}"
 fi
 STAGED_PLIST="${STAGED_APP}/Contents/Info.plist"
 
-if [[ "${DRY_RUN}" == "1" || -d "${LEGACY_INSTALL_APP}" ]]; then
-  run /bin/rm -rf "${LEGACY_INSTALL_APP}"
-fi
 
 # A BearSpark.app in ~/Library may be an old dev copy (now superseded by the dev
 # variant) or a per-user release install; we cannot tell them apart by path, so
@@ -429,15 +459,14 @@ for shared_support_app in Preferences PhraseEditor Updater; do
   if [[ "${DRY_RUN}" != "1" && ! -d "${shared_support_path}" ]]; then
     continue
   fi
-  run /usr/bin/codesign --force --sign - \
+  run /usr/bin/codesign --force "${DEV_SIGN_ARGS[@]}" \
     --identifier "$(dev_shared_support_bundle_id "${shared_support_app}")" \
     "${shared_support_path}"
 done
-run /usr/bin/codesign --force --deep --sign - "${STAGED_APP}"
+run /usr/bin/codesign --force --deep "${DEV_SIGN_ARGS[@]}" "${STAGED_APP}"
 
 # Nothing incomplete or bearing the release identity enters the watched folder.
 run_allow_fail /usr/bin/pkill -f "${DEV_APP_NAME}/Contents/MacOS/${PROCESS_NAME}"
-run_allow_fail /usr/bin/pkill -f "${LEGACY_APP_NAME}/Contents/MacOS/${LEGACY_PROCESS_NAME}"
 run /usr/bin/python3 "${ROOT_DIR}/Scripts/replace-dev-bundle.py" "${STAGED_APP}" "${INSTALL_APP}" "${DEV_BUNDLE_ID}"
 # IMK may relaunch the old bundle before the swap; that copy is deleted at exit.
 run_allow_fail /usr/bin/pkill -f "${DEV_APP_NAME}/Contents/MacOS/${PROCESS_NAME}"
