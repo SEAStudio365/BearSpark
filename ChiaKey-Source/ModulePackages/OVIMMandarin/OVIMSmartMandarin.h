@@ -77,6 +77,45 @@ struct PhraseCompletion {
   string suffix;
 };
 
+// Auto spacing: a half-width space between a Han character and an ASCII
+// letter or digit (這個 github 還, 我有 3 台), never inside a run of either, so
+// a URL, a path or an email stays whole. A number before a date or time unit
+// stays attached (12月17日, 3點).
+static inline unsigned int ManjusriCodePoint(const string& character) {
+  if (character.empty()) return 0;
+  unsigned char c = character[0];
+  if (c < 0x80) return c;
+  size_t extra = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1;
+  unsigned int value = c & (0x3F >> extra);
+  for (size_t i = 1; i <= extra && i < character.size(); i++)
+    value = (value << 6) | (character[i] & 0x3F);
+  return value;
+}
+
+static inline bool ManjusriIsHan(unsigned int c) {
+  return (c >= 0x3400 && c <= 0x4DBF) || (c >= 0x4E00 && c <= 0x9FFF) ||
+         (c >= 0xF900 && c <= 0xFAFF) || (c >= 0x20000 && c <= 0x3FFFF);
+}
+
+static inline bool ManjusriIsAlphanumeric(unsigned int c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+         (c >= '0' && c <= '9');
+}
+
+static inline bool ManjusriNeedsSpaceBetween(const string& before,
+                                             const string& after) {
+  unsigned int a = ManjusriCodePoint(before), b = ManjusriCodePoint(after);
+  if (ManjusriIsHan(a)) return ManjusriIsAlphanumeric(b);
+  if (!ManjusriIsAlphanumeric(a) || !ManjusriIsHan(b)) return false;
+  if (a >= '0' && a <= '9') {
+    static const char* const kUnits[] = {"年", "月", "日", "號", "時",
+                                         "點", "分", "秒"};
+    for (size_t i = 0; i < sizeof(kUnits) / sizeof(kUnits[0]); i++)
+      if (after == kUnits[i]) return false;
+  }
+  return true;
+}
+
 class ManjusriComposer {
  public:
   // we don't own lm
@@ -88,9 +127,22 @@ class ManjusriComposer {
         m_keysCandidateIndex(string::npos),
         m_keysCandidateBlock(0),
         m_accessoryCandidateCount(0),
-        m_latestCandidateSkipsLearning() {
+        m_latestCandidateSkipsLearning(),
+        m_autoSpacing(false) {
     m_pendingStartEnd = 0;
   }
+
+  // On, the composed text has a space between Han characters and ASCII
+  // letters or digits; see ManjusriNeedsSpaceBetween(). preceding is the
+  // last character committed before the composed text, which the first one
+  // is spaced against. Both take effect at the next update().
+  void setAutoSpacing(bool on) { m_autoSpacing = on; }
+  void setPrecedingCharacter(const string& character) {
+    m_precedingCharacter = character;
+  }
+
+  // The composed text without the spaces auto spacing adds.
+  const string plainComposedString() { return m_plainComposedString; }
 
   void clear() {
     m_pendingStartEnd = 0;
@@ -261,7 +313,13 @@ class ManjusriComposer {
 #endif
 
   const vector<string> composedStringAsTextSegments() {
-    return FastPathAsTextSegments(m_latestFastPath);
+    vector<string> results;
+    for (size_t i = 0; i < m_latestFastPath.size(); i++) {
+      const string& text = m_latestFastPath[i].text;
+      if (text.empty()) continue;
+      results.push_back(spaceBefore(i) ? " " + text : text);
+    }
+    return results;
   }
 
   const vector<pair<size_t, size_t> > wordSegments() {
@@ -273,6 +331,7 @@ class ManjusriComposer {
     size_t offset = 0;
     for (FastPath::const_iterator iter = m_latestFastPath.begin() + 1;
          iter != (m_latestFastPath.end() - 2); ++iter) {
+      if (spaceBefore(iter - m_latestFastPath.begin())) offset++;
       size_t length = OVUTF8Helper::SplitStringByCodePoint((*iter).text).size();
       results.push_back(pair<size_t, size_t>(offset, length));
       offset += length;
@@ -308,9 +367,25 @@ class ManjusriComposer {
                 const Node& node = *(ssnsip.second);
                 Location loc = node.location(); */
 
-    return m_graph.shiftNodeAndMaintainPathWalk(
+    bool spaced = spaceBefore(1);
+    m_lastShiftAddedSpace = false;
+    pair<bool, string> shifted = m_graph.shiftNodeAndMaintainPathWalk(
         node, node2, m_latestFastPath[1].text, m_latestFastPath[2].text);
+    if (shifted.first && shifted.second.size()) {
+      vector<string> characters =
+          OVUTF8Helper::SplitStringByCodePoint(shifted.second);
+      m_precedingCharacter = characters.back();
+      if (spaced) {
+        shifted.second = " " + shifted.second;
+        m_lastShiftAddedSpace = true;
+      }
+    }
+    return shifted;
   }
+
+  // Whether the text the last shift() returned starts with a space auto
+  // spacing put there: one more character than the blocks it took.
+  bool lastShiftAddedSpace() const { return m_lastShiftAddedSpace; }
 
   // A node's text can run longer than its reading -- a reading picked as the
   // text itself shows two or more characters for one block -- so cursor
@@ -323,6 +398,8 @@ class ManjusriComposer {
          iter != (m_latestFastPath.end() - 2); ++iter) {
       Location loc = (*(*iter).nodePointer).location();
       size_t length = OVUTF8Helper::SplitStringByCodePoint((*iter).text).size();
+      if (loc.first < cursor && spaceBefore(iter - m_latestFastPath.begin()))
+        offset++;
       if (loc.first + loc.second <= cursor) {
         offset += length;
       } else {
@@ -383,7 +460,22 @@ class ManjusriComposer {
     m_cursorLeftBound = 1;
     m_cursorRightBound = qblocks.size() - 1;
 
-    m_composedString = FastPathAsString(m_latestFastPath);
+    m_plainComposedString = FastPathAsString(m_latestFastPath);
+    m_spaceBefore.assign(m_latestFastPath.size(), false);
+    m_composedString.clear();
+    string previous = m_precedingCharacter;
+    for (size_t i = 0; i < m_latestFastPath.size(); i++) {
+      const string& text = m_latestFastPath[i].text;
+      if (text.empty()) continue;
+      vector<string> characters = OVUTF8Helper::SplitStringByCodePoint(text);
+      if (m_autoSpacing && previous.size() &&
+          ManjusriNeedsSpaceBetween(previous, characters.front())) {
+        m_spaceBefore[i] = true;
+        m_composedString += " ";
+      }
+      m_composedString += text;
+      previous = characters.back();
+    }
 
     // cerr << "update result: " << m_latestFastPath << endl;
   }
@@ -721,7 +813,7 @@ class ManjusriComposer {
 
   const string currentlyMarkedUnigram(size_t from, size_t to) {
     return SVH::Join(
-        SVH::SubVector(OVUTF8Helper::SplitStringByCodePoint(m_composedString),
+        SVH::SubVector(OVUTF8Helper::SplitStringByCodePoint(m_plainComposedString),
                        from - m_cursorLeftBound, to - from));
   }
 
@@ -729,7 +821,7 @@ class ManjusriComposer {
     string qstring =
         SVH::Join(SVH::SubVector(m_graph.queryBlocks(), from, to - from));
     string current = SVH::Join(
-        SVH::SubVector(OVUTF8Helper::SplitStringByCodePoint(m_composedString),
+        SVH::SubVector(OVUTF8Helper::SplitStringByCodePoint(m_plainComposedString),
                        from - m_cursorLeftBound, to - from));
 
     // cerr << "adding unigram, qstring: " << qstring << ", current: " <<
@@ -835,6 +927,17 @@ class ManjusriComposer {
       if (keys[i] < '0' || keys[i] > '9') return string();
     return keys;
   }
+
+  bool spaceBefore(size_t pathIndex) const {
+    return pathIndex < m_spaceBefore.size() && m_spaceBefore[pathIndex];
+  }
+
+  bool m_autoSpacing;
+  bool m_lastShiftAddedSpace = false;
+  string m_precedingCharacter;
+  // aligned with m_latestFastPath: a space goes before that node's text
+  vector<bool> m_spaceBefore;
+  string m_plainComposedString;
 
   CandidateVector m_latestCandidate;
   size_t m_keysCandidateIndex;
@@ -959,7 +1062,7 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
                                  OVCandidateService* candidateService,
                                  OVLoaderService* loaderService);
   void pairClosingBracket(size_t block);
-  void trackCommittedBrackets(OVTextBuffer* composingText);
+  void trackCommittedText(OVTextBuffer* composingText);
 
   OVIMSmartMandarin* m_module;
 #if CHIAKEY_TYPING_LOGS
@@ -1089,6 +1192,12 @@ class OVIMSmartMandarin : public OVInputMethod {
   bool m_cfgMixedAlphanumericalEnabled;
   bool m_cfgShowEmojiCandidates;
   bool m_cfgShowRareCharacters;
+  // On, no candidate holds a character only simplified Chinese writes.
+  bool m_cfgHideSimplifiedCharacters;
+  set<string> m_simplifiedCharacters;  // simplified-characters.txt
+  const set<string>* hiddenCharacters() const {
+    return m_cfgHideSimplifiedCharacters ? &m_simplifiedCharacters : 0;
+  }
   // Off, the keys and the reading leave the candidate window; Tab still
   // reaches the keys (and the reading, with m_cfgTabCycleShowsReading).
   bool m_cfgShowAccessoryRow;
@@ -1100,6 +1209,9 @@ class OVIMSmartMandarin : public OVInputMethod {
   // On, a closing bracket key closes the bracket still open; see
   // OVIMSmartMandarinContext::pairClosingBracket().
   bool m_cfgAutoPairBrackets;
+  // On, a space goes between Chinese and English or digits; see
+  // ManjusriNeedsSpaceBetween().
+  bool m_cfgAutoSpacing;
   // english-words.txt (SCOWL) and english-words-supplement.txt: each word, in
   // lower case, to its SCOWL size level (supplement words 0); lower is more
   // common. Mixed input splits keys into such a word and a syllable.

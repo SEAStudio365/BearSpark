@@ -516,6 +516,18 @@ class LanguageModel {
                               bool withExternalData = true,
                               StringFilter* filter = 0);
 
+  // Corrections the host keeps on top of the lexicon, applied to every lookup
+  // from now on: a unigram patch sets the score of current for queryString,
+  // adding the word when the lexicon lacks it (還蠻 typed ㄏㄞˊ ㄇㄢˊ); a
+  // bigram patch sets the score of previous + current under the combined
+  // query string, and a NaN score removes that bigram (還 → 漫). Clears the
+  // query caches.
+  void patchUnigram(const string& queryString, const string& current,
+                    double probability);
+  void patchBigram(const string& queryString, const string& previous,
+                   const string& current, double probability);
+  void clearPatches();
+
   virtual bool addUserUnigram(const string& qstring, const string& current);
   // Returns false when nothing could be written, e.g. the editor holds its lock.
   virtual bool migrateUserPhrasePriors();
@@ -770,6 +782,10 @@ class LanguageModel {
                                            const string* previousReading,
                                            const string* currentReading,
                                            StringFilter* filter);
+
+  // See patchUnigram() and patchBigram(), by query string.
+  map<string, UnigramVector> m_unigramPatches;
+  map<string, BigramVector> m_bigramPatches;
 
   LearningStore<Bigram> m_userBigramCache;
   LearningStore<string> m_candidateOverrideCache;
@@ -1760,6 +1776,28 @@ inline const BigramVector LanguageModel::lookUpBigrams(
       }
     }
 
+    map<string, BigramVector>::const_iterator patches =
+        m_bigramPatches.find(queryString);
+    if (patches != m_bigramPatches.end()) {
+      for (BigramVector::const_iterator patch = (*patches).second.begin();
+           patch != (*patches).second.end(); ++patch) {
+        BigramVector::iterator found = results.begin();
+        while (found != results.end() &&
+               ((*found).previous != (*patch).previous ||
+                (*found).current != (*patch).current))
+          ++found;
+        bool remove = (*patch).probability != (*patch).probability;  // NaN
+        if (found != results.end()) {
+          if (remove)
+            results.erase(found);
+          else
+            (*found).probability = (*patch).probability;
+        } else if (!remove && (!filter || filter->shouldPass((*patch).current))) {
+          results.push_back(*patch);
+        }
+      }
+    }
+
     // Sort before caching, not after merging: what goes in the cache has to be
     // the sorted lexicon answer, because that is what a later hit returns
     // directly, and everything downstream reads only element 0.
@@ -1891,6 +1929,23 @@ inline const UnigramVector LanguageModel::findUnigrams(
     strset.insert(current);
   }
 
+  map<string, UnigramVector>::const_iterator patches =
+      m_unigramPatches.find(queryString);
+  if (patches != m_unigramPatches.end()) {
+    for (UnigramVector::const_iterator patch = (*patches).second.begin();
+         patch != (*patches).second.end(); ++patch) {
+      UnigramVector::iterator found = results.begin();
+      while (found != results.end() && (*found).current != (*patch).current)
+        ++found;
+      if (found != results.end()) {
+        (*found).probability = (*patch).probability;
+      } else if (!filter || filter->shouldPass((*patch).current)) {
+        results.push_back(*patch);
+        strset.insert((*patch).current);
+      }
+    }
+  }
+
   stable_sort(results.begin(), results.end(), GramCompare<Unigram>());
 
   if (withExternalData && m_externalUnigramDataTable) {
@@ -1973,6 +2028,29 @@ inline bool LanguageModel::isInDictionary(const string& queryString,
   // }
   //
   // return result;
+}
+
+inline void LanguageModel::patchUnigram(const string& queryString,
+                                        const string& current,
+                                        double probability) {
+  m_unigramPatches[queryString].push_back(
+      Unigram(queryString, current, probability, 0.0));
+  flushCache();
+}
+
+inline void LanguageModel::patchBigram(const string& queryString,
+                                       const string& previous,
+                                       const string& current,
+                                       double probability) {
+  m_bigramPatches[queryString].push_back(
+      Bigram(queryString, previous, current, probability));
+  flushCache();
+}
+
+inline void LanguageModel::clearPatches() {
+  m_unigramPatches.clear();
+  m_bigramPatches.clear();
+  flushCache();
 }
 
 inline const string LanguageModel::combineBigramQueryString(

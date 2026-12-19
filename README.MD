@@ -18,6 +18,9 @@
   <img width="720" alt="按 Tab 把打成中文字的數字換回來" src="Docs/images/tab-tutorial.gif" />
 
 - **英文單字後面直接接中文**：開了中英混打之後，英文單字打完不用按空白，直接接著打注音，例如 `iphone283` 就是「iphone打」。靠內建的英文詞表（[SCOWL](http://wordlist.aspell.net/)，再加上 ChatGPT、YouTube、Dcard 這類科技、品牌詞）判斷哪一段是英文。`room4` 這種英文接數字的打法會照原樣保留。
+- **英文單字後面直接接中文**也支援大寫：`Zoom` 接「會」、`Google` 接「工」都會自動拆開；`AI`、`M3` 這類全大寫縮寫照舊。
+- **中英數之間自動空格**：中文跟英文、數字之間自動補一個半形空格，像「這個 github 還蠻不錯用的」「我有 3 台」。數字接年、月、日、時、分不加空格（12月17日）。偏好設定可以關掉。
+- **不顯示簡體字**：打開後，只有簡體中文才用的字（发、这）不會出現在選字清單，也不會被自動選進句子；「后」「里」這類繁簡共用字，以及台灣常用的「群」「床」「秘」「庄」照樣保留。預設關閉。
 - **右括號自動配對**：打了【再按 <kbd>]</kbd>，出現的是】而不是」；巢狀括號也會由內往外配對。這次自動配對不會被記住，下次單按 <kbd>]</kbd> 還是」。偏好設定可以關掉「右括號自動配對」。
 - **按住按鍵不重複輸入**：手停在鍵盤上想下一句時，按住的鍵只會打出一次。Backspace、Delete、方向鍵照樣可以按住連續作用。偏好設定「一般」頁可以關掉。
 - **Option 加數字直接打數字**：按住 <kbd>Option</kbd> 按上排數字鍵一定是數字，不會變成注音。
@@ -72,6 +75,7 @@
 - [Unicode CLDR](https://cldr.unicode.org/)：Emoji 的中文關鍵字（Unicode License v3）
 - [Unicode Unihan](https://www.unicode.org/charts/unihan.html)：擴充區罕用字的讀音（Unicode License v3）
 - [SCOWL](http://wordlist.aspell.net/)（Kevin Atkinson 等人）：中英混打用的英文詞表
+- [OpenCC](https://github.com/BYVoid/OpenCC)（Carbo Kuo 等人，Apache 2.0）：「不顯示簡體字」用的繁簡對照
 
 原始碼依 BSD-style 授權釋出，詳見 [LICENSE](LICENSE)。熊熊注音不是 Yahoo! 或千秋輸入法的官方產品，未受其贊助、認可或背書。
 

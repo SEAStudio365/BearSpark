@@ -2,6 +2,7 @@
 // ChiaKeyCoreSmoke.cpp
 //
 
+#include <algorithm>
 #include <ChiaKeyCore/ChiaKeyCore.h>
 #include <ChiaKeyCore/ChiaKeyCoreC.h>
 #include <ChiaKeyCore/LexiconPackage.h>
@@ -1374,9 +1375,12 @@ double LexiconUserPhrasePrior(const std::string& lexicon) {
   return prior;
 }
 
+// An uppercase letter is typed with Shift, as on a keyboard.
 bool TypeKeys(ChiaKey::Engine* engine, const char* keys) {
   for (const char* key = keys; *key; ++key) {
-    if (!engine->handleAsciiKey(*key)) return false;
+    ChiaKey::KeyModifiers modifiers;
+    modifiers.shift = *key >= 'A' && *key <= 'Z';
+    if (!engine->handleAsciiKey(*key, modifiers)) return false;
   }
   return true;
 }
@@ -1406,6 +1410,54 @@ std::string Composed(ChiaKey::Engine* engine, const char* keys) {
 
 // Mixed input splits an English word from the syllable typed right after it;
 // a closing bracket key closes the bracket still open.
+// Whether the candidate window the keys then Space open lists text.
+bool CandidatesInclude(ChiaKey::Engine* engine, const char* keys,
+                       const std::string& text) {
+  engine->reset();
+  engine->acknowledgeCommit();
+  if (!TypeKeys(engine, keys) || !TypeKeys(engine, " ")) return false;
+  const std::vector<std::string>& candidates =
+      engine->snapshot().candidateState.candidates;
+  return std::find(candidates.begin(), candidates.end(), text) !=
+         candidates.end();
+}
+
+int RunHideSimplifiedSmoke(const std::string& repoRoot,
+                           const std::string& writableDir,
+                           const std::string& lexiconDatabasePath) {
+  ChiaKey::EnginePaths paths;
+  paths.loadedPath = repoRoot + "/ChiaKey-Source";
+  paths.resourcePath = repoRoot + "/ChiaKey-Source";
+  paths.writablePath = writableDir;
+  paths.lexiconDatabasePath = lexiconDatabasePath;
+  ChiaKey::EngineConfig config;
+  std::string errorMessage;
+  std::unique_ptr<ChiaKey::Engine> engine =
+      ChiaKey::Engine::Create(paths, config, &errorMessage);
+  if (!engine) return Fail("failed to create engine: " + errorMessage);
+
+  // Off by default: ㄓㄜˋ lists 这 next to 這.
+  if (!CandidatesInclude(engine.get(), "5k4", "这"))
+    return Fail("expected 这 among ㄓㄜˋ's candidates with the option off");
+  // On, from the next key: 这 and 发 go, 這, 發 and 后 (also traditional) stay.
+  config.hideSimplifiedCharacters = true;
+  engine->runtime()->setConfig(config);
+  if (CandidatesInclude(engine.get(), "5k4", "这"))
+    return Fail("这 still listed with simplified characters hidden");
+  if (!CandidatesInclude(engine.get(), "5k4", "這"))
+    return Fail("這 missing with simplified characters hidden");
+  if (CandidatesInclude(engine.get(), "z8 ", "发") ||
+      !CandidatesInclude(engine.get(), "z8 ", "發"))
+    return Fail("ㄈㄚ: expected 發 and not 发 with simplified hidden");
+  if (!CandidatesInclude(engine.get(), "c.4", "后"))
+    return Fail("后, also a traditional character, was hidden");
+  config.hideSimplifiedCharacters = false;
+  engine->runtime()->setConfig(config);
+  if (!CandidatesInclude(engine.get(), "5k4", "这"))
+    return Fail("这 did not come back with the option off again");
+  return 0;
+}
+
 int RunWordSplitAndBracketSmoke(const std::string& repoRoot,
                                 const std::string& writableDir,
                                 const std::string& lexiconDatabasePath) {
@@ -1427,17 +1479,32 @@ int RunWordSplitAndBracketSmoke(const std::string& repoRoot,
     const char* expected;
   } splits[] = {
       // a word, then a toned syllable
-      {"iphone283", "iphone打|"},
+      {"iphone283", "iphone 打|"},
       // the supplement's word, longer than the SCOWL word inside it (chat)
-      {"chatgptji3", "chatgpt我|"},
+      {"chatgptji3", "chatgpt 我|"},
       // Space finishes a first-tone syllable that has a letter and a digit
-      {"iphoneru8 ", "iphone加|"},
+      {"iphoneru8 ", "iphone 加|"},
       // the keys before the tone are a word: a room number
       {"room4", "|room4"},
       // English typed in full is committed as typed
       {"teamwork ", "commit:teamwork "},
       // a digits-only syllable finished by Space is a name with a number
       {"covid19 ", "commit:covid19 "},
+      // the whole sentence: a space each side of the English word, and the
+      // lexicon patch reads ㄏㄞˊ ㄇㄢˊ as 還蠻
+      {"5k4ek7githubc96a061j4hji4m/42k7", "這個 github 還蠻不錯用的|"},
+      // a number before a date unit stays attached
+      {"3x.6", "3 樓|"},
+      // a capitalized word splits like a lowercase one; Shift's letters are
+      // lowercase while ShiftKeyAlwaysCommitUppercaseCharacters is off
+      {"Zoomcjo4", "zoom 會|"},
+      {"ChatGPTa8 ", "chatgpt 嗎|"},
+      // shifted letters then a syllable: the acronym ends where Shift does
+      {"AIej/ ", "ai 工|"},
+      {"PMcjo4", "pm 會|"},
+      // a capital before a digit goes out as typed, the digits after it
+      // keep their own reading
+      {"M3ru04", "m3 見|"},
   };
   for (const auto& split : splits) {
     std::string got = Composed(engine.get(), split.keys);
@@ -1446,6 +1513,30 @@ int RunWordSplitAndBracketSmoke(const std::string& repoRoot,
                   split.expected + ", got " + got);
     }
   }
+
+  // Spaced against what was committed before: github committed with
+  // Return, then 還 starts with a space; Space typed into the app already
+  // separates them, so no second one.
+  engine->reset();
+  engine->acknowledgeCommit();
+  if (!TypeKeys(engine.get(), "github") || !TypeReturn(engine.get()))
+    return Fail("committed word: a key was not handled");
+  engine->acknowledgeCommit();
+  if (!TypeKeys(engine.get(), "c96"))
+    return Fail("committed word: 還 was not handled");
+  if (engine->snapshot().composingText != " 還")
+    return Fail("expected \" 還\" after a committed github, got \"" +
+                engine->snapshot().composingText + "\"");
+  engine->reset();
+  engine->acknowledgeCommit();
+  if (!TypeKeys(engine.get(), "github "))
+    return Fail("committed word with space: a key was not handled");
+  engine->acknowledgeCommit();
+  if (!TypeKeys(engine.get(), "c96"))
+    return Fail("committed word with space: 還 was not handled");
+  if (engine->snapshot().composingText != "還")
+    return Fail("expected 還 with no second space, got \"" +
+                engine->snapshot().composingText + "\"");
 
   // Shift+[ types 『 and ] then types 』, not its usual 」.
   engine->reset();
@@ -2859,6 +2950,9 @@ int main(int argc, char* argv[]) {
     return result;
   if (int result = RunWordSplitAndBracketSmoke(repoRoot, writableDir,
                                                lexiconDatabasePath))
+    return result;
+  if (int result =
+          RunHideSimplifiedSmoke(repoRoot, writableDir, lexiconDatabasePath))
     return result;
   if (int result = RunCRuntimeSmoke(repoRoot, writableDir, lexiconDatabasePath))
     return result;

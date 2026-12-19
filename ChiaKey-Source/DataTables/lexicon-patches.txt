@@ -1,0 +1,18 @@
+# Corrections kept on top of the lexicon (ChiaKey-Lexicon, another project):
+# words it reads wrong or misses, and bigrams that pull a word the wrong way.
+# Loaded by OVIMSmartMandarin; add a line when a sentence comes out wrong.
+#
+# Tab-separated; syllables of a reading joined by "-"; # starts a comment.
+#   <reading> <word> <score>                         sets or adds a word
+#   <reading> <previous> <reading> <word> <score>    sets a bigram ("remove"
+#                                                    drops it)
+# Scores are log10 like the lexicon's: -1 is a very common word, -2 a common
+# one, -3 rare.
+
+# 還蠻 (2026-12-17, 「這個 github 還蠻不錯用的」 came out 還漫): the lexicon has
+# 還蠻 only as ㄏㄨㄢˊ-ㄇㄢˊ, and a bigram 還 → 漫 under ㄏㄞˊ that is no phrase
+# (還漫長 is 還 + 漫長).
+ㄏㄞˊ-ㄇㄢˊ	還蠻	-2.0
+ㄏㄞˊ	還	ㄇㄢˊ	漫	remove
+ㄏㄞˊ	還	ㄇㄢˋ	漫	remove
+ㄏㄞˊ	還	ㄇㄢˊ	蠻	-0.5

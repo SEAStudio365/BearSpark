@@ -83,6 +83,10 @@ struct EngineConfig {
   bool optionKeyTypesDigits = true;
   // On, a closing bracket key closes the bracket still open (【 then ] is 】).
   bool autoPairBrackets = true;
+  // On, a space goes between Chinese and English or digits (我有 3 台 iPhone).
+  bool autoSpaceBetweenChineseAndEnglish = true;
+  // On, no candidate holds a character only simplified Chinese writes (发).
+  bool hideSimplifiedCharacters = false;
   std::size_t composingTextBufferSize = 20;
 };
 

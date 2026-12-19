@@ -146,6 +146,10 @@ void ApplyConfig(const EngineConfig& source, OVKeyValueMap* target) {
   target->setKeyBoolValue("TabCycleShowsReading", source.tabCycleShowsReading);
   target->setKeyBoolValue("OptionKeyTypesDigits", source.optionKeyTypesDigits);
   target->setKeyBoolValue("AutoPairBrackets", source.autoPairBrackets);
+  target->setKeyBoolValue("AutoSpaceBetweenChineseAndEnglish",
+                          source.autoSpaceBetweenChineseAndEnglish);
+  target->setKeyBoolValue("HideSimplifiedCharacters",
+                          source.hideSimplifiedCharacters);
   target->setKeyIntValue("ComposingTextBufferSize",
                          static_cast<int>(source.composingTextBufferSize));
 }

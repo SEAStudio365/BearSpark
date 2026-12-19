@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -126,6 +127,75 @@ static void OVIMSmartMandarinLoadEnglishWords(const string& path,
   }
 }
 
+// A reading written as Bopomofo syllables joined by '-' (ㄏㄞˊ-ㄇㄢˊ), as the
+// lexicon's query string; empty when a syllable does not parse.
+static string OVIMSmartMandarinQueryStringForReading(const string& reading) {
+  string query;
+  size_t from = 0;
+  while (from <= reading.size()) {
+    size_t to = reading.find('-', from);
+    if (to == string::npos) to = reading.size();
+    string text = reading.substr(from, to - from);
+    BPMF syllable = BPMF::FromComposedString(text);
+    if (text.empty() || syllable.isEmpty() || syllable.composedString() != text)
+      return string();
+    query += syllable.absoluteOrderString();
+    from = to + 1;
+  }
+  return query;
+}
+
+// lexicon-patches.txt: corrections kept on top of the lexicon, which comes
+// from another project. Tab-separated, # starts a comment:
+//   <reading> <word> <score>                    sets or adds a word
+//   <reading> <previous> <reading> <word> <score>  sets a bigram; "remove"
+//                                                    as the score drops it
+// Optional, like the other tables; a line that does not parse is skipped.
+static void OVIMSmartMandarinLoadLexiconPatches(const string& path,
+                                                LanguageModel* lm) {
+  ifstream stream(path.c_str());
+  string line;
+  while (getline(stream, line)) {
+    if (line.size() && line[line.size() - 1] == '\r')
+      line.erase(line.size() - 1);
+    if (line.empty() || line[0] == '#') continue;
+    vector<string> fields;
+    size_t from = 0;
+    while (from <= line.size()) {
+      size_t to = line.find('\t', from);
+      if (to == string::npos) to = line.size();
+      fields.push_back(line.substr(from, to - from));
+      from = to + 1;
+    }
+    if (fields.size() == 3) {
+      string query = OVIMSmartMandarinQueryStringForReading(fields[0]);
+      if (query.empty() || fields[1].empty()) continue;
+      lm->patchUnigram(query, fields[1], atof(fields[2].c_str()));
+    } else if (fields.size() == 5) {
+      string previous = OVIMSmartMandarinQueryStringForReading(fields[0]);
+      string current = OVIMSmartMandarinQueryStringForReading(fields[2]);
+      if (previous.empty() || current.empty()) continue;
+      double score = fields[4] == "remove" ? NAN : atof(fields[4].c_str());
+      lm->patchBigram(lm->combineBigramQueryString(previous, current),
+                      fields[1], fields[3], score);
+    }
+  }
+}
+
+// simplified-characters.txt: one character per line, # starts a comment.
+// Optional, like the other tables.
+static void OVIMSmartMandarinLoadCharacterList(const string& path,
+                                               set<string>& characters) {
+  ifstream stream(path.c_str());
+  string line;
+  while (getline(stream, line)) {
+    if (line.size() && line[line.size() - 1] == '\r')
+      line.erase(line.size() - 1);
+    if (line.empty() || line[0] == '#') continue;
+    characters.insert(line);
+  }
+}
+
 // Bracket pairs, opening then closing, as the punctuation keys offer them.
 static const char* const kOVIMSmartMandarinBracketPairs[][2] = {
     {"「", "」"}, {"『", "』"}, {"《", "》"}, {"〈", "〉"}, {"【", "】"},
@@ -177,11 +247,21 @@ static bool OVIMSmartMandarinReadingShouldComposeAsPassthrough(
 
 class OVIMSmartMandarinStringFilter : public StringFilter {
  public:
+  // hidden: characters no candidate may hold (the simplified-only ones),
+  // or null
   OVIMSmartMandarinStringFilter(const string& encoding,
-                                OVEncodingService* encodingService)
-      : m_encoding(encoding), m_encodingService(encodingService) {}
+                                OVEncodingService* encodingService,
+                                const set<string>* hidden = 0)
+      : m_encoding(encoding),
+        m_encodingService(encodingService),
+        m_hidden(hidden && hidden->size() ? hidden : 0) {}
 
   virtual bool shouldPass(const string& text) {
+    if (m_hidden) {
+      vector<string> characters = OVUTF8Helper::SplitStringByCodePoint(text);
+      for (size_t i = 0; i < characters.size(); i++)
+        if (m_hidden->count(characters[i])) return false;
+    }
     if (!m_encodingService) return true;
 
     return m_encodingService->stringSupportedByEncoding(text, m_encoding);
@@ -190,6 +270,7 @@ class OVIMSmartMandarinStringFilter : public StringFilter {
  protected:
   string m_encoding;
   OVEncodingService* m_encodingService;
+  const set<string>* m_hidden;
 };
 
 OVIMSmartMandarinContext::OVIMSmartMandarinContext(OVIMSmartMandarin* module)
@@ -220,6 +301,7 @@ void OVIMSmartMandarinContext::startSession(OVLoaderService* loaderService) {
   m_BPMFReading.setKeyboardLayout(currentKeyboardLayout());
   clearMixedState();
   m_committedOpenings.clear();
+  m_manjusri.setPrecedingCharacter(string());
   m_tabCycleCount = 0;
   m_manjusri.clear();
   m_cursor = m_manjusri.cursorLeftBound();
@@ -271,6 +353,7 @@ void OVIMSmartMandarinContext::clear(OVLoaderService* loaderService) {
   m_BPMFReading.setKeyboardLayout(currentKeyboardLayout());
   clearMixedState();
   m_committedOpenings.clear();
+  m_manjusri.setPrecedingCharacter(string());
   m_tabCycleCount = 0;
   m_manjusri.clear();
   m_cursor = m_manjusri.cursorLeftBound();
@@ -591,7 +674,7 @@ void OVIMSmartMandarinContext::finishTabCycle(
   // passthru per character like any number.
   OVIMSmartMandarinStringFilter filter(
       m_module->m_cfgUseCharactersSupportedByEncoding,
-      loaderService->encodingService());
+      loaderService->encodingService(), m_module->hiddenCharacters());
   size_t from = digits ? m_tabDigitsFrom : m_tabNumeralsFrom;
   vector<string> chars = OVUTF8Helper::SplitStringByCodePoint(
       digits ? m_tabDigits : m_tabNumerals[kTabNumeralEntry - entry]);
@@ -639,8 +722,11 @@ void OVIMSmartMandarinContext::popOverflowingComposition(
       }
 #endif
       if (m_cursor != m_manjusri.cursorLeftBound()) {
+        // The cursor counts blocks; a space auto spacing added before the
+        // shifted text is not one.
         const size_t shiftedLength =
-            OVUTF8Helper::SplitStringByCodePoint(shifted.second).size();
+            OVUTF8Helper::SplitStringByCodePoint(shifted.second).size() -
+            (m_manjusri.lastShiftAddedSpace() ? 1 : 0);
         const size_t cursorOffset = m_cursor - m_manjusri.cursorLeftBound();
         m_cursor = shiftedLength >= cursorOffset ? m_manjusri.cursorLeftBound()
                                                  : m_cursor - shiftedLength;
@@ -648,7 +734,7 @@ void OVIMSmartMandarinContext::popOverflowingComposition(
       m_manjusri.update();
       m_manjusri.logStats(loaderService);
 
-      nextComposed = m_manjusri.composedString();
+      nextComposed = m_manjusri.plainComposedString();
       if (nextComposed.size()) {
         if (nextComposed[0] == ' ') {
           continuePop = true;
@@ -824,27 +910,44 @@ bool OVIMSmartMandarinContext::composeAfterLeadingWord(StringFilter* filter,
   const map<string, int>& words = m_module->m_englishWords;
   const string raw = m_mixedASCIIBuffer;
   const vector<bool> forced = m_mixedASCIIForced;
-  if (!m_mixedASCIIMode || words.empty() || raw.size() < kMinWordLength + 2)
+  // Shifted letters then only unshifted keys: the change of case marks where
+  // an acronym ends (AI工, PM會), whether or not it is a word. The rest still
+  // has to spell one syllable, which Zoom's oom never does.
+  size_t capitals = 0;
+  while (capitals < raw.size() && forced[capitals] && isalpha(raw[capitals]))
+    capitals++;
+  for (size_t i = capitals; i < raw.size() && capitals; i++)
+    if (forced[i]) capitals = 0;
+  if (capitals == raw.size()) capitals = 0;
+  if (!m_mixedASCIIMode ||
+      (!capitals && (words.empty() || raw.size() < kMinWordLength + 2)))
     return false;
 
   string folded = raw;
   for (size_t i = 0; i < folded.size(); i++) folded[i] = tolower(folded[i]);
-  if (words.count(finishedBySpace ? folded
-                                  : folded.substr(0, folded.size() - 1)))
+  if (!capitals && words.count(finishedBySpace
+                                   ? folded
+                                   : folded.substr(0, folded.size() - 1)))
     return false;
 
   const BopomofoKeyboardLayout* layout = currentKeyboardLayout();
   size_t best = 0;
   int bestLevel = 0;
   string bestReading;
-  for (size_t split = 1; split + 2 <= raw.size(); split++) {
+  for (size_t split = 1; split < raw.size(); split++) {
     char c = folded[split - 1];
     if (c < 'a' || c > 'z') break;
-    if (split < kMinWordLength) continue;
-    map<string, int>::const_iterator word = words.find(folded.substr(0, split));
-    if (word == words.end()) continue;
+    bool acronym = split == capitals;
+    int level = -1;  // an acronym's edge comes before any word
+    if (!acronym) {
+      if (split < kMinWordLength) continue;
+      map<string, int>::const_iterator word =
+          words.find(folded.substr(0, split));
+      if (word == words.end()) continue;
+      level = word->second;
+    }
     // Later splits are longer, so a tie goes to them.
-    if (best && word->second > bestLevel) continue;
+    if (best && level > bestLevel) continue;
 
     bool letterKey = false, otherKey = false, forcedKey = false;
     for (size_t i = split; i < raw.size(); i++) {
@@ -854,7 +957,9 @@ bool OVIMSmartMandarinContext::composeAfterLeadingWord(StringFilter* filter,
       else
         otherKey = true;
     }
-    if (forcedKey || (finishedBySpace && !(letterKey && otherKey))) continue;
+    if (forcedKey ||
+        (finishedBySpace && !acronym && !(letterKey && otherKey)))
+      continue;
 
     // Typed as mixed input types a syllable: each key fills its own slot.
     BopomofoReadingBuffer reading(layout);
@@ -878,7 +983,7 @@ bool OVIMSmartMandarinContext::composeAfterLeadingWord(StringFilter* filter,
     if (!m_module->m_LM->isInDictionary(query, true, filter)) continue;
 
     best = split;
-    bestLevel = word->second;
+    bestLevel = level;
     bestReading = query;
   }
   if (!best) return false;
@@ -962,7 +1067,7 @@ bool OVIMSmartMandarinContext::handleMixedAlphanumericKey(
 
   OVIMSmartMandarinStringFilter filter(
       m_module->m_cfgUseCharactersSupportedByEncoding,
-      loaderService->encodingService());
+      loaderService->encodingService(), m_module->hiddenCharacters());
   bool pending = m_mixedASCIIBuffer.size() > 0;
   bool modified = key->isCtrlPressed() || key->isOptPressed() ||
                   key->isAltPressed() || key->isCommandPressed() ||
@@ -983,8 +1088,26 @@ bool OVIMSmartMandarinContext::handleMixedAlphanumericKey(
       c = m_module->m_cfgShiftKeyAlwaysCommitUppercaseCharacters ? toupper(c)
                                                                   : tolower(c);
     bool phoneticCandidate = !forceASCII && m_BPMFReading.isValidKey(c);
-    // Outside a run, punctuation and shifted letters keep their usual meaning.
-    if (!pending && !phoneticCandidate) return false;
+    // Outside a run punctuation keeps its usual meaning. A shifted letter
+    // starts one, so a capitalized word splits from the syllable after it
+    // (Zoom會) as a lowercase one does.
+    if (!pending && !phoneticCandidate && !(isLetter && forceASCII))
+      return false;
+
+    // Shifted letters on their own then an unshifted key: only one capital
+    // with lowercase after it is a word (Zoom, Google). An acronym (AI, ISO)
+    // or a capital before a digit (M3) goes out as typed, and the key starts
+    // a run of its own, as it did before a shifted letter could start one.
+    if (pending && !forceASCII && m_mixedASCIIMode &&
+        (m_mixedASCIIBuffer.size() >= 2 || !isLetter)) {
+      bool capitalsOnly = true;
+      for (size_t i = 0; i < m_mixedASCIIBuffer.size() && capitalsOnly; i++)
+        capitalsOnly = m_mixedASCIIForced[i] && isalpha(m_mixedASCIIBuffer[i]);
+      if (capitalsOnly) {
+        flushMixedASCII(false, &filter);
+        pending = false;
+      }
+    }
 
     // Only a run started right after a correction can take it back.
     if (m_correctedKeys.size() && !pending &&
@@ -1113,7 +1236,7 @@ bool OVIMSmartMandarinContext::handleOptionDigitKey(
 
   OVIMSmartMandarinStringFilter filter(
       m_module->m_cfgUseCharactersSupportedByEncoding,
-      loaderService->encodingService());
+      loaderService->encodingService(), m_module->hiddenCharacters());
   bool composingWasEmpty = m_manjusri.composedString().empty();
   if (mixedAlphanumericActive() && m_mixedASCIIBuffer.size()) {
     flushMixedASCII(false, &filter);
@@ -1238,28 +1361,43 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
                                              : 0);
   // With nothing composing these keys reach the app, which may then change
   // the text before the cursor; what was committed can no longer be trusted.
-  if (m_committedOpenings.size() && readingText->isEmpty() &&
-      composingText->isEmpty()) {
+  if (readingText->isEmpty() && composingText->isEmpty()) {
     unsigned int keyCode = key->keyCode();
     if (keyCode == OVKeyCode::Return || keyCode == OVKeyCode::Backspace ||
         keyCode == OVKeyCode::Delete || keyCode == OVKeyCode::Left ||
         keyCode == OVKeyCode::Right || keyCode == OVKeyCode::Up ||
         keyCode == OVKeyCode::Down || keyCode == OVKeyCode::Home ||
         keyCode == OVKeyCode::End || keyCode == OVKeyCode::PageUp ||
-        keyCode == OVKeyCode::PageDown || keyCode == OVKeyCode::Esc)
+        keyCode == OVKeyCode::PageDown || keyCode == OVKeyCode::Esc) {
       m_committedOpenings.clear();
+      m_manjusri.setPrecedingCharacter(string());
+    }
   }
+  m_manjusri.setAutoSpacing(m_module->m_cfgAutoSpacing);
   bool handled = handleKeyUntracked(key, readingText, composingText,
                                     candidateService, loaderService);
-  trackCommittedBrackets(composingText);
+  trackCommittedText(composingText);
+  // A key left to the app types into it (Space after a committed word) or
+  // does something we cannot see (Command-V): only the first is known.
+  if (!handled && readingText->isEmpty() && composingText->isEmpty()) {
+    string typed = key->receivedString();
+    bool printable = typed.size() && (unsigned char)typed[0] >= ' ' &&
+                     typed[0] != 0x7F && !key->isCtrlPressed() &&
+                     !key->isCommandPressed() && !key->isOptPressed();
+    m_manjusri.setPrecedingCharacter(
+        printable ? OVUTF8Helper::SplitStringByCodePoint(typed).back()
+                  : string());
+  }
   return handled;
 }
 
-void OVIMSmartMandarinContext::trackCommittedBrackets(
-    OVTextBuffer* composingText) {
+// What was just committed decides what the next composition is spaced
+// against and which brackets it may close.
+void OVIMSmartMandarinContext::trackCommittedText(OVTextBuffer* composingText) {
   string committed = composingText->composedCommittedText();
   if (committed.empty()) return;
   vector<string> characters = OVUTF8Helper::SplitStringByCodePoint(committed);
+  m_manjusri.setPrecedingCharacter(characters.back());
   for (size_t i = 0; i < characters.size(); i++)
     OVIMSmartMandarinTrackBracket(characters[i], m_committedOpenings);
   if (m_committedOpenings.size() > kMaxCommittedOpenings)
@@ -1299,7 +1437,7 @@ bool OVIMSmartMandarinContext::handleKeyUntracked(
     OVCandidateService* candidateService, OVLoaderService* loaderService) {
   OVIMSmartMandarinStringFilter filter(
       m_module->m_cfgUseCharactersSupportedByEncoding,
-      loaderService->encodingService());
+      loaderService->encodingService(), m_module->hiddenCharacters());
 
   composingText->clearToolTip();
   m_completions.clear();
@@ -1563,10 +1701,10 @@ bool OVIMSmartMandarinContext::handleKeyUntracked(
       } else {
         string current = m_manjusri.currentlyMarkedUnigram(from, to);
 
-        from -= m_manjusri.cursorLeftBound();
-        to -= m_manjusri.cursorLeftBound();
+        size_t fromOffset = m_manjusri.characterOffsetForCursor(from);
+        size_t toOffset = m_manjusri.characterOffsetForCursor(to);
         composingText->setHighlightMark(
-            OVTextBuffer::RangePair(from, to - from));
+            OVTextBuffer::RangePair(fromOffset, toOffset - fromOffset));
 
         if (loaderService->locale() == "zh_TW" ||
             loaderService->locale() == "zh-Hant")
@@ -2248,7 +2386,7 @@ bool OVIMSmartMandarinContext::candidateSelected(
 #endif
   OVIMSmartMandarinStringFilter filter(
       m_module->m_cfgUseCharactersSupportedByEncoding,
-      loaderService->encodingService());
+      loaderService->encodingService(), m_module->hiddenCharacters());
   if (index < m_compositionLengths.size()) {
     // A composed character replaces the parts it was made from.
     for (size_t i = 0; i < m_compositionLengths[index]; i++) {
@@ -2401,10 +2539,12 @@ OVIMSmartMandarin::OVIMSmartMandarin()
       m_cfgMixedAlphanumericalEnabled(false),
       m_cfgShowEmojiCandidates(false),
       m_cfgShowRareCharacters(false),
+      m_cfgHideSimplifiedCharacters(false),
       m_cfgShowAccessoryRow(true),
       m_cfgTabCycleShowsReading(false),
       m_cfgOptionKeyTypesDigits(true),
       m_cfgAutoPairBrackets(true),
+      m_cfgAutoSpacing(true),
       m_rareReadingsLoaded(false),
       m_cfgComposingTextBufferSize(20)
 #ifndef WIN32
@@ -2482,6 +2622,9 @@ bool OVIMSmartMandarin::initialize(OVPathInfo* pathInfo,
   OVIMSmartMandarinLoadEnglishWords(
       OVPathHelper::PathCat(dataTables, "english-words-supplement.txt"), 0,
       m_englishWords);
+  OVIMSmartMandarinLoadCharacterList(
+      OVPathHelper::PathCat(dataTables, "simplified-characters.txt"),
+      m_simplifiedCharacters);
 
   OVSQLiteDatabaseService* dbService = dynamic_cast<OVSQLiteDatabaseService*>(
       loaderService->SQLiteDatabaseService());
@@ -2808,6 +2951,9 @@ bool OVIMSmartMandarin::initialize(OVPathInfo* pathInfo,
   // override cache" << endl;
   m_LM->loadUserCandidateOverrideCache();
 
+  OVIMSmartMandarinLoadLexiconPatches(
+      OVPathHelper::PathCat(m_dataTablesPath, "lexicon-patches.txt"), m_LM);
+
   Node::SetUNK(m_LM->UNKUnigram().probability, m_LM->UNKUnigram().backoff);
 
   // loaderService->logger(OVIMMANDARIN_IDENTIFIER) << OVIMMANDARIN_IDENTIFIER
@@ -2917,6 +3063,13 @@ void OVIMSmartMandarin::loadConfig(OVKeyValueMap* moduleConfig,
 
   m_cfgShowRareCharacters = moduleConfig->hasKey("ShowRareCharacters") &&
                             moduleConfig->isKeyTrue("ShowRareCharacters");
+  bool hideSimplified =
+      moduleConfig->hasKey("HideSimplifiedCharacters") &&
+      moduleConfig->isKeyTrue("HideSimplifiedCharacters");
+  // The lexicon caches each reading's filtered answer.
+  if (hideSimplified != m_cfgHideSimplifiedCharacters && m_LM)
+    m_LM->flushCache();
+  m_cfgHideSimplifiedCharacters = hideSimplified;
   m_cfgShowAccessoryRow = !moduleConfig->hasKey("ShowAccessoryRow") ||
                           moduleConfig->isKeyTrue("ShowAccessoryRow");
   m_cfgTabCycleShowsReading = moduleConfig->hasKey("TabCycleShowsReading") &&
@@ -2925,6 +3078,8 @@ void OVIMSmartMandarin::loadConfig(OVKeyValueMap* moduleConfig,
                               moduleConfig->isKeyTrue("OptionKeyTypesDigits");
   m_cfgAutoPairBrackets = !moduleConfig->hasKey("AutoPairBrackets") ||
                           moduleConfig->isKeyTrue("AutoPairBrackets");
+  m_cfgAutoSpacing = !moduleConfig->hasKey("AutoSpaceBetweenChineseAndEnglish") ||
+                     moduleConfig->isKeyTrue("AutoSpaceBetweenChineseAndEnglish");
   // About 100 KB, so it is read only once someone wants it.
   if (m_cfgShowRareCharacters && !m_rareReadingsLoaded) {
     OVIMSmartMandarinLoadRareReadings(
@@ -2980,12 +3135,16 @@ void OVIMSmartMandarin::saveConfig(OVKeyValueMap* moduleConfig,
   moduleConfig->setKeyBoolValue("ShowEmojiCandidates",
                                 m_cfgShowEmojiCandidates);
   moduleConfig->setKeyBoolValue("ShowRareCharacters", m_cfgShowRareCharacters);
+  moduleConfig->setKeyBoolValue("HideSimplifiedCharacters",
+                                m_cfgHideSimplifiedCharacters);
   moduleConfig->setKeyBoolValue("ShowAccessoryRow", m_cfgShowAccessoryRow);
   moduleConfig->setKeyBoolValue("TabCycleShowsReading",
                                 m_cfgTabCycleShowsReading);
   moduleConfig->setKeyBoolValue("OptionKeyTypesDigits",
                                 m_cfgOptionKeyTypesDigits);
   moduleConfig->setKeyBoolValue("AutoPairBrackets", m_cfgAutoPairBrackets);
+  moduleConfig->setKeyBoolValue("AutoSpaceBetweenChineseAndEnglish",
+                                m_cfgAutoSpacing);
 
   moduleConfig->setKeyIntValue("ComposingTextBufferSize",
                                (int)m_cfgComposingTextBufferSize);
