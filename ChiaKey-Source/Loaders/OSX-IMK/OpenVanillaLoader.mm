@@ -383,6 +383,10 @@ using namespace OpenVanilla;
 - (void)_addInitializedStaticMoudlePackages {
   OVModulePackage *pkg;
   OVPathInfo pathInfo = _loaderPolicy->modulePackagePathInfoFromPath("");
+  // Linked-in packages have no bundle of their own; their data ships in ours.
+  // Smart Mandarin reads DataTables/ from here: the English words that split
+  // "apple" from the syllable after it, emoji, compositions, rare readings.
+  pathInfo.resourcePath = [[[NSBundle mainBundle] resourcePath] UTF8String];
 
   // Each initialize() reads its own data -- the Mandarin package constructs
   // the language model over the cooked lexicon -- so on a cold disk this is
@@ -576,6 +580,9 @@ using namespace OpenVanilla;
   _bundleLoadingSystem = new PVBundleLoadingSystem(_loaderPolicy);
 
   OVPathInfo pathInfo = _loaderPolicy->modulePackagePathInfoFromPath("");
+  // Linked-in packages have no bundle of their own; their data ships in ours.
+  // Modules get this path from the loading system when they initialize.
+  pathInfo.resourcePath = [[[NSBundle mainBundle] resourcePath] UTF8String];
 
   // and we want _staticModuleLoadingSystem to own the packages we created, so
   // that we don't have to worry about them
