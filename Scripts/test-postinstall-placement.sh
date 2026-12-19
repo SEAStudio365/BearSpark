@@ -5,7 +5,7 @@
 # payload must fail the install instead of registering some other copy.
 #
 # Every run happens inside a sandbox injected into the script's SANDBOX_DIR
-# assignment, so nothing here can kill, delete, or register a real ChiaKey
+# assignment, so nothing here can kill, delete, or register a real BearSpark
 # install on the test machine.
 set -euo pipefail
 
@@ -166,23 +166,29 @@ expect_status 0 "per-user install succeeds"
 expect_output "registering input source with ${SANDBOX}/Users/tester/${APP_REL}/Contents/MacOS/BearSpark" "registers the per-user copy"
 expect_missing "${SANDBOX}/${APP_REL}" "prunes the stale system copy"
 
-echo "== system-wide upgrade prunes the per-user and legacy copies =="
+echo "== system-wide upgrade prunes the per-user copy and leaves ChiaKey alone =="
 reset_world
 make_app "${SANDBOX}" "${EXPECTED_VERSION}" "${BUNDLE_ID}"
 make_app "${SANDBOX}/Users/tester" "1.2.6" "${BUNDLE_ID}"
+# ChiaKey, which BearSpark forks, is another product: its current and old
+# app names are someone else's install, not a BearSpark copy to prune.
 mkdir -p "${SANDBOX}/Users/tester/Library/Input Methods/千秋輸入法.app"
+mkdir -p "${SANDBOX}/Users/tester/Library/Input Methods/ChiaKey.app"
+mkdir -p "${SANDBOX}/Library/Input Methods/ChiaKey.app"
 run_postinstall "${SANDBOX}" "${EXPECTED_VERSION}"
 expect_status 0 "system-wide upgrade succeeds"
 expect_exists "${SANDBOX}/${APP_REL}" "keeps the system copy"
 expect_missing "${SANDBOX}/Users/tester/${APP_REL}" "prunes the per-user copy"
-expect_missing "${SANDBOX}/Users/tester/Library/Input Methods/千秋輸入法.app" "prunes the legacy copy"
+expect_exists "${SANDBOX}/Users/tester/Library/Input Methods/千秋輸入法.app" "leaves ChiaKey's old app name"
+expect_exists "${SANDBOX}/Users/tester/Library/Input Methods/ChiaKey.app" "leaves a per-user ChiaKey"
+expect_exists "${SANDBOX}/Library/Input Methods/ChiaKey.app" "leaves a system-wide ChiaKey"
 
 echo "== a newer install on disk is reported as such, not as a bad landing =="
 reset_world
 make_app "${SANDBOX}" "9.9.9" "${BUNDLE_ID}"
 run_postinstall "${SANDBOX}" "${EXPECTED_VERSION}"
 expect_status 1 "a newer installed copy fails the install"
-expect_output "a newer ChiaKey (9.9.9) is already installed" "names the newer copy"
+expect_output "a newer BearSpark (9.9.9) is already installed" "names the newer copy"
 expect_no_output "did not land where this package installed" "does not blame relocation"
 
 HOME_DIR="${SANDBOX}/Users/tester"
@@ -313,7 +319,7 @@ else
   echo "skip - root system-wide install needs passwordless sudo"
 fi
 
-echo "== only app caches that do not list ChiaKey are cleared =="
+echo "== only app caches that do not list BearSpark are cleared =="
 reset_world
 make_app "${HOME_DIR}" "${EXPECTED_VERSION}" "${BUNDLE_ID}"
 CACHE_ROOT="${HOME_DIR}/DarwinUserCache"
@@ -337,7 +343,7 @@ expect_missing "${CACHE_ROOT}/stale app/${CACHE_NAME}.kbdx" "clears a stale app 
 expect_missing "${CACHE_ROOT}/stale app/${CACHE_NAME}" "clears its header"
 expect_missing "${CACHE_ROOT}/group/nested/${CACHE_NAME}.kbdx" "clears a nested stale cache"
 expect_exists "${CACHE_ROOT}/stale app/unrelated" "leaves the app's other files"
-expect_exists "${CACHE_ROOT}/current/${CACHE_NAME}.kbdx" "keeps a cache that lists ChiaKey"
+expect_exists "${CACHE_ROOT}/current/${CACHE_NAME}.kbdx" "keeps a cache that lists BearSpark"
 expect_exists "${CACHE_ROOT}/${CACHE_NAME}.kbdx" "leaves the shared cache to macOS"
 expect_exists "${SANDBOX}/outside/${CACHE_NAME}.kbdx" "does not follow symlinks out of the cache directory"
 
