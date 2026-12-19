@@ -138,6 +138,14 @@ void ApplyConfig(const EngineConfig& source, OVKeyValueMap* target) {
   target->setKeyBoolValue("BacktickPunctuationPrefix",
                           source.backtickPunctuationPrefix);
   target->setKeyBoolValue("LearningPaused", source.learningPaused);
+  target->setKeyBoolValue("MixedAlphanumericalEnabled",
+                          source.mixedAlphanumericalEnabled);
+  target->setKeyBoolValue("ShowEmojiCandidates", source.showEmojiCandidates);
+  target->setKeyBoolValue("ShowRareCharacters", source.showRareCharacters);
+  target->setKeyBoolValue("ShowAccessoryRow", source.showAccessoryRow);
+  target->setKeyBoolValue("TabCycleShowsReading", source.tabCycleShowsReading);
+  target->setKeyBoolValue("OptionKeyTypesDigits", source.optionKeyTypesDigits);
+  target->setKeyBoolValue("AutoPairBrackets", source.autoPairBrackets);
   target->setKeyIntValue("ComposingTextBufferSize",
                          static_cast<int>(source.composingTextBufferSize));
 }
@@ -683,7 +691,13 @@ class Engine::Impl {
     context->candidateService()->setOneDimensionalPanelVertical(
         !runtime->impl_->config.horizontalCandidatePanel);
     OVKey key = MakeKey(event);
-    return context->handleKeyEvent(&key);
+    PVOneDimensionalCandidatePanel* panel = context->activePanel();
+    std::size_t accessoryBefore = panel->accessoryHighlightIndex();
+    bool handled = context->handleKeyEvent(&key);
+    if (panel->accessoriesHidden() &&
+        panel->accessoryHighlightIndex() != accessoryBefore)
+      context->accessoryHighlightChanged(panel);
+    return handled;
   }
 
   bool wantsShiftRelease() const {
@@ -764,6 +778,8 @@ class Engine::Impl {
             panel->candidateKeyAtIndex(index).receivedString());
       }
     }
+    state.candidateState.accessoryCount = panel->accessoryCount();
+    state.candidateState.accessoryHighlight = panel->accessoryHighlightIndex();
 
     // other fillers (associated phrases) share this panel, so take the flags
     // only when they still describe a list of exactly this length

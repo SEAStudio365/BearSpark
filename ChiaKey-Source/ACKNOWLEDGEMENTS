@@ -27,3 +27,20 @@ OpenSSL.
 UnitTest++.
 
 OpenCC dictionaries (c) Carbo Kuo and contributors, Apache License 2.0.
+
+Unicode CLDR emoji annotations and emoji data (c) 1991-2025 Unicode, Inc.,
+under the Unicode License v3 (https://www.unicode.org/license.txt); used for
+DataTables/emoji-zh-hant.txt.
+
+Unicode Unihan readings (kMandarin) (c) 1991-2025 Unicode, Inc., under the
+Unicode License v3 (https://www.unicode.org/license.txt); used for
+DataTables/rare-readings.txt.
+
+BabelStone IDS (c) Andrew West, https://babelstone.co.uk/CJK/IDS.TXT, placed at
+free use without permission or attribution; used for
+DataTables/han-compositions.txt.
+
+SCOWL (Spell Checker Oriented Word Lists) 2020.12.07, Copyright 2000-2018 by
+Kevin Atkinson and the contributors its Copyright file names, under its
+permissive terms (http://wordlist.aspell.net/); used for
+DataTables/english-words.txt, which carries the full notice.

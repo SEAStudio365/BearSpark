@@ -62,6 +62,10 @@ using namespace Manjusri;
 
 class OVIMSmartMandarin;
 
+// Text to the extra candidates it brings: a candidate's text to its emoji,
+// or parts typed in a row to the character they make (水水水 to 淼).
+typedef map<string, vector<string> > CandidateTable;
+
 class CandidateFilter {
  public:
   virtual bool shouldPass(const string& text) = 0;
@@ -80,7 +84,11 @@ class ManjusriComposer {
       : m_graph(lm /* , 20 */ /* pinyin */),
         m_LM(lm),
         m_cursorLeftBound(0),
-        m_cursorRightBound(0) {
+        m_cursorRightBound(0),
+        m_keysCandidateIndex(string::npos),
+        m_keysCandidateBlock(0),
+        m_accessoryCandidateCount(0),
+        m_latestCandidateSkipsLearning() {
     m_pendingStartEnd = 0;
   }
 
@@ -261,11 +269,13 @@ class ManjusriComposer {
 
     if (m_latestFastPath.size() < 3) return results;
 
+    // In characters, not reading blocks; see characterOffsetForCursor().
+    size_t offset = 0;
     for (FastPath::const_iterator iter = m_latestFastPath.begin() + 1;
          iter != (m_latestFastPath.end() - 2); ++iter) {
-      Location loc = (*(*iter).nodePointer).location();
-      results.push_back(
-          pair<size_t, size_t>(loc.first - m_cursorLeftBound, loc.second));
+      size_t length = OVUTF8Helper::SplitStringByCodePoint((*iter).text).size();
+      results.push_back(pair<size_t, size_t>(offset, length));
+      offset += length;
     }
 
     /*
@@ -302,6 +312,49 @@ class ManjusriComposer {
         node, node2, m_latestFastPath[1].text, m_latestFastPath[2].text);
   }
 
+  // A node's text can run longer than its reading -- a reading picked as the
+  // text itself shows two or more characters for one block -- so cursor
+  // positions are mapped through the walked path instead of being used as
+  // character offsets.
+  size_t characterOffsetForCursor(size_t cursor) {
+    size_t offset = 0;
+    if (m_latestFastPath.size() < 3) return 0;
+    for (FastPath::const_iterator iter = m_latestFastPath.begin() + 1;
+         iter != (m_latestFastPath.end() - 2); ++iter) {
+      Location loc = (*(*iter).nodePointer).location();
+      size_t length = OVUTF8Helper::SplitStringByCodePoint((*iter).text).size();
+      if (loc.first + loc.second <= cursor) {
+        offset += length;
+      } else {
+        if (loc.first < cursor) offset += min(length, cursor - loc.first);
+        break;
+      }
+    }
+    return offset;
+  }
+
+  // The last count characters before cursor, or empty when an emoji, reading
+  // or passthru word is among them. Characters walked together as one word
+  // count too: 大區 is a word yet still makes 奩.
+  string charactersBeforeCursor(size_t cursor, size_t count) {
+    vector<string> characters;
+    if (m_latestFastPath.size() < 3) return string();
+    for (FastPath::const_iterator iter = m_latestFastPath.begin() + 1;
+         iter != (m_latestFastPath.end() - 2); ++iter) {
+      Location loc = (*(*iter).nodePointer).location();
+      if (loc.first >= cursor) break;
+      vector<string> text = OVUTF8Helper::SplitStringByCodePoint((*iter).text);
+      if (text.size() != loc.second) return string();
+      size_t take = min(loc.second, cursor - loc.first);
+      for (size_t i = 0; i < take; i++) characters.push_back(text[i]);
+    }
+    if (characters.size() < count) return string();
+    size_t from = characters.size() - count;
+    string result;
+    for (size_t i = from; i < characters.size(); i++) result += characters[i];
+    return result;
+  }
+
   void update() {
     StringVector qblocks = m_graph.queryBlocks();
     if (!qblocks.size()) {
@@ -335,8 +388,18 @@ class ManjusriComposer {
     // cerr << "update result: " << m_latestFastPath << endl;
   }
 
+  // emoji, when given, adds each of the first few candidates' emoji right
+  // after that candidate. keyLayout, when given, offers the keys a toneless
+  // syllable was typed with, for English that read as Bopomofo (ai as 摸).
+  // rare, when given, adds the rare characters read like the block on its own
+  // after every word (ㄗㄞ: 栽 災 哉 … then 𢦏).
   vector<string> collectCandidates(size_t cursor,
-                                   bool candidateCursorAtEndOfTargetBlock) {
+                                   bool candidateCursorAtEndOfTargetBlock,
+                                   const CandidateTable* emoji = 0,
+                                   const BopomofoKeyboardLayout* keyLayout = 0,
+                                   const CandidateTable* rare = 0) {
+    static const size_t kEmojiSourceCandidates = 5;
+    static const size_t kMaxEmojiCandidates = 10;
     vector<string> results;
 
     // the annotated form lists the same candidates in the same order, so the
@@ -346,6 +409,8 @@ class ManjusriComposer {
 
     m_latestCandidate.clear();
     m_latestCandidateContextPicks.clear();
+    m_latestCandidateSkipsLearning.clear();
+    set<string> offeredEmoji;
     for (AnnotatedCandidateVector::iterator iter = annotated.begin();
          iter != annotated.end(); ++iter) {
       results.push_back((*iter).text);
@@ -354,9 +419,178 @@ class ManjusriComposer {
           (*iter).node));
       m_latestCandidateContextPicks.push_back((*iter).origin ==
                                               kCandidateOriginBigram);
+      m_latestCandidateSkipsLearning.push_back(false);
+
+      if (!emoji || iter - annotated.begin() >= (ptrdiff_t)kEmojiSourceCandidates)
+        continue;
+      CandidateTable::const_iterator found = emoji->find((*iter).text);
+      if (found == emoji->end()) continue;
+      for (vector<string>::const_iterator e = found->second.begin();
+           e != found->second.end() &&
+           offeredEmoji.size() < kMaxEmojiCandidates;
+           ++e) {
+        if (!offeredEmoji.insert(*e).second) continue;
+        // Takes the place of the text it was found for.
+        results.push_back(*e);
+        m_latestCandidate.push_back(
+            Candidate(pair<string, size_t>(*e, 0), (*iter).node));
+        m_latestCandidateContextPicks.push_back(false);
+        m_latestCandidateSkipsLearning.push_back(true);
+      }
+    }
+
+    // Like an emoji, a rare character takes the place of the block it was
+    // found for and is never learned.
+    if (rare) {
+      for (AnnotatedCandidateVector::iterator iter = annotated.begin();
+           iter != annotated.end(); ++iter) {
+        const Node& node = *(*iter).node;
+        if (node.location().second != 1) continue;
+        CandidateTable::const_iterator found = rare->find(node.queryString());
+        if (found == rare->end()) break;
+        for (vector<string>::const_iterator c = found->second.begin();
+             c != found->second.end(); ++c) {
+          if (find(results.begin(), results.end(), *c) != results.end())
+            continue;
+          results.push_back(*c);
+          m_latestCandidate.push_back(
+              Candidate(pair<string, size_t>(*c, 0), (*iter).node));
+          m_latestCandidateContextPicks.push_back(false);
+          m_latestCandidateSkipsLearning.push_back(true);
+        }
+        break;
+      }
+    }
+
+    // The reading itself comes last, for when the Bopomofo is what should be
+    // typed. It belongs to the block the first candidate replaces.
+    bool readingOffered = false;
+    if (!annotated.empty()) {
+      string reading = ComposedReading((*annotated.front().node).queryString());
+      if (reading.size() &&
+          find(results.begin(), results.end(), reading) == results.end()) {
+        results.push_back(reading);
+        m_latestCandidate.push_back(Candidate(pair<string, size_t>(reading, 0),
+                                              annotated.front().node));
+        m_latestCandidateContextPicks.push_back(false);
+        m_latestCandidateSkipsLearning.push_back(true);
+        readingOffered = true;
+      }
+    }
+
+    // The keys go just before the reading. Choosing them is not an override
+    // of the node: the caller swaps the block for one passthru per letter, so
+    // the entry here only keeps the vectors aligned.
+    m_keysCandidateIndex = string::npos;
+    m_accessoryCandidateCount = readingOffered ? 1 : 0;
+    if (keyLayout && !annotated.empty()) {
+      const Node& node = *annotated.front().node;
+      string keys = KeysForBlock(node.queryString(), keyLayout);
+      if (node.location().second == 1 && keys.size() &&
+          find(results.begin(), results.end(), keys) == results.end()) {
+        size_t at = results.size() - (readingOffered ? 1 : 0);
+        results.insert(results.begin() + at, keys);
+        m_latestCandidate.insert(
+            m_latestCandidate.begin() + at,
+            Candidate(pair<string, size_t>(keys, 0), annotated.front().node));
+        m_latestCandidateContextPicks.insert(
+            m_latestCandidateContextPicks.begin() + at, false);
+        m_latestCandidateSkipsLearning.insert(
+            m_latestCandidateSkipsLearning.begin() + at, true);
+        m_keysCandidateIndex = at;
+        m_keysCandidateBlock = node.location().first;
+        m_keysCandidate = keys;
+        m_accessoryCandidateCount++;
+      }
     }
 
     return results;
+  }
+
+  // The candidates of the node that covers block index alone (a punctuation
+  // mark just typed), in the lexicon's order; empty when there is none.
+  vector<string> blockCandidates(size_t index) const {
+    vector<string> results;
+    CandidateVector candidates = m_graph.candidatesAtIndex(index + 1, true);
+    for (CandidateVector::const_iterator iter = candidates.begin();
+         iter != candidates.end(); ++iter) {
+      Location loc = (*(*iter).second).location();
+      if (loc.first == index && loc.second == 1)
+        results.push_back((*iter).first.first);
+    }
+    return results;
+  }
+
+  // Shows text for block index, as choosing it in the candidate window would,
+  // but learns nothing from it.
+  bool overrideBlockText(size_t index, const string& text) {
+    CandidateVector candidates = m_graph.candidatesAtIndex(index + 1, true);
+    for (CandidateVector::const_iterator iter = candidates.begin();
+         iter != candidates.end(); ++iter) {
+      const Node& node = *(*iter).second;
+      if (node.location().first != index || node.location().second != 1 ||
+          (*iter).first.first != text)
+        continue;
+      if (!m_graph.overrideNodeCandidate(node, text, false)) return false;
+      update();
+      return true;
+    }
+    return false;
+  }
+
+  // The keys candidate of the last collectCandidates() result: its index (npos
+  // when there is none), the block it replaces and the keys themselves.
+  size_t keysCandidateIndex() const { return m_keysCandidateIndex; }
+  size_t keysCandidateBlock() const { return m_keysCandidateBlock; }
+  const string& keysCandidate() const { return m_keysCandidate; }
+  void forgetKeysCandidate() { m_keysCandidateIndex = string::npos; }
+
+  // The digits that typed the run of blocks ending at the last one, when
+  // two blocks or more were each typed with digits alone (淡淡 is 204204);
+  // from gets the run's first block. Empty otherwise.
+  string trailingDigitKeys(const BopomofoKeyboardLayout* keyLayout,
+                           size_t* from) const {
+    StringVector blocks = m_graph.queryBlocks();
+    string digits;
+    size_t count = 0;
+    for (size_t i = blocks.size() - 1; i-- > 1;) {
+      string keys = DigitsForBlock(blocks[i], keyLayout);
+      if (keys.empty()) break;
+      digits = keys + digits;
+      count++;
+      *from = i;
+    }
+    return count >= 2 ? digits : string();
+  }
+
+  // The digits that typed the last block, or empty.
+  string lastBlockDigits(const BopomofoKeyboardLayout* keyLayout) const {
+    StringVector blocks = m_graph.queryBlocks();
+    if (blocks.size() < 3) return string();
+    return DigitsForBlock(blocks[blocks.size() - 2], keyLayout);
+  }
+  // How many of the last collectCandidates() result close it as accessories:
+  // the keys and the reading, never a word.
+  size_t accessoryCandidateCount() const { return m_accessoryCandidateCount; }
+
+  // The composed string as it would read with candidate index of the last
+  // collectCandidates() result in its block, without choosing it; end gets
+  // the character offset just past it.
+  string composedStringWithCandidate(size_t index, size_t* end) {
+    vector<string> chars = OVUTF8Helper::SplitStringByCodePoint(m_composedString);
+    *end = chars.size();
+    if (index >= m_latestCandidate.size()) return m_composedString;
+    const Candidate& candi = m_latestCandidate[index];
+    Location loc = (*candi.second).location();
+    size_t from = min(characterOffsetForCursor(loc.first), chars.size());
+    size_t to = max(from, min(characterOffsetForCursor(loc.first + loc.second),
+                              chars.size()));
+    string result;
+    for (size_t i = 0; i < from; i++) result += chars[i];
+    result += candi.first.first;
+    for (size_t i = to; i < chars.size(); i++) result += chars[i];
+    *end = from + OVUTF8Helper::SplitStringByCodePoint(candi.first.first).size();
+    return result;
   }
 
   // aligned with the last collectCandidates() result
@@ -368,6 +602,11 @@ class ManjusriComposer {
                          bool shouldUpdate = true,
                          bool shouldLearnFromSelection = true) {
     if (index >= m_latestCandidate.size()) return 0;
+
+    // Typing the reading or an emoji says nothing about which word was meant.
+    if (index < m_latestCandidateSkipsLearning.size() &&
+        m_latestCandidateSkipsLearning[index])
+      shouldLearnFromSelection = false;
 
     bool shouldCacheSelection = shouldLearnFromSelection;
     Candidate& candi = m_latestCandidate[index];
@@ -530,8 +769,81 @@ class ManjusriComposer {
   //      Path m_latestPath;
   FastPath m_latestFastPath;
 
+  // Composed Bopomofo for a node made of syllable blocks, or empty when any
+  // block is something else (punctuation, passthru text and the like).
+  static string ComposedReading(const string& queryString) {
+    if (queryString.empty() || queryString.size() % 2 || queryString[0] == '_')
+      return string();
+    string result;
+    for (size_t at = 0; at < queryString.size(); at += 2) {
+      BPMF syllable = BPMF::FromAbsoluteOrderString(queryString.substr(at, 2));
+      if (syllable.isEmpty()) return string();
+      result += syllable.composedString();
+    }
+    return result;
+  }
+
+  // The keys keyLayout types a block's lone syllable with, when they are all
+  // letters of a toneless syllable (摸 is ai) or all digits, tone or not (但 is
+  // 204); empty for anything else (天 is wu0). Covers both a syllable block
+  // and the Bopomofo a non-word reading was typed as (ㄕㄟ for go).
+  static string KeysForBlock(const string& queryString,
+                             const BopomofoKeyboardLayout* keyLayout) {
+    static const string kPassthru = "_passthru_";
+    BPMF syllable;
+    if (queryString.compare(0, kPassthru.size(), kPassthru) == 0) {
+      string text = queryString.substr(kPassthru.size());
+      while (text.size() && text[text.size() - 1] == ' ')
+        text.erase(text.size() - 1);
+      syllable = BPMF::FromComposedString(text);
+      if (syllable.composedString() != text) return string();
+    } else if (queryString.size() == 2 && queryString[0] != '_') {
+      syllable = BPMF::FromAbsoluteOrderString(queryString);
+    }
+    if (syllable.isEmpty()) return string();
+
+    string keys = keyLayout->keySequenceFromSyllable(syllable);
+    if (keys.size() < 2) return string();
+    bool letters = true, digits = true;
+    for (size_t i = 0; i < keys.size(); i++) {
+      letters = letters && keys[i] >= 'a' && keys[i] <= 'z';
+      digits = digits && keys[i] >= '0' && keys[i] <= '9';
+    }
+    if (digits || (letters && !syllable.hasToneMarker())) return keys;
+    return string();
+  }
+
+  // The keys of one block when they are all digits: a passthru digit, or a
+  // syllable or its Bopomofo typed with digit keys (但 is 204).
+  static string DigitsForBlock(const string& queryString,
+                               const BopomofoKeyboardLayout* keyLayout) {
+    static const string kPassthru = "_passthru_";
+    BPMF syllable;
+    if (queryString.compare(0, kPassthru.size(), kPassthru) == 0) {
+      string text = queryString.substr(kPassthru.size());
+      while (text.size() && text[text.size() - 1] == ' ')
+        text.erase(text.size() - 1);
+      if (text.size() == 1 && text[0] >= '0' && text[0] <= '9') return text;
+      syllable = BPMF::FromComposedString(text);
+      if (syllable.composedString() != text) return string();
+    } else if (queryString.size() == 2 && queryString[0] != '_') {
+      syllable = BPMF::FromAbsoluteOrderString(queryString);
+    }
+    if (syllable.isEmpty()) return string();
+    string keys = keyLayout->keySequenceFromSyllable(syllable);
+    for (size_t i = 0; i < keys.size(); i++)
+      if (keys[i] < '0' || keys[i] > '9') return string();
+    return keys;
+  }
+
   CandidateVector m_latestCandidate;
+  size_t m_keysCandidateIndex;
+  size_t m_keysCandidateBlock;
+  string m_keysCandidate;
+  size_t m_accessoryCandidateCount;
   vector<bool> m_latestCandidateContextPicks;
+  // aligned with m_latestCandidate: the reading and emoji, never learned
+  vector<bool> m_latestCandidateSkipsLearning;
   string m_composedString;
 
   LanguageModel* m_LM;
@@ -557,6 +869,7 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   virtual void startSession(OVLoaderService* loaderService);
   virtual void stopSession(OVLoaderService* loaderService);
   virtual void clear(OVLoaderService* loaderService);
+  // Both track the brackets they commit; see m_committedOpenings.
   virtual bool handleKey(OVKey* key, OVTextBuffer* readingText,
                          OVTextBuffer* composingText,
                          OVCandidateService* candidateService,
@@ -575,14 +888,22 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
       OVCandidateService* candidateService, const OVKey* key,
       OVTextBuffer* readingText, OVTextBuffer* composingText,
       OVLoaderService* loaderService);
+  virtual void candidateAccessoryHighlighted(OVCandidateService* candidateService,
+                                             size_t index,
+                                             OVTextBuffer* readingText,
+                                             OVTextBuffer* composingText,
+                                             OVLoaderService* loaderService);
 
   bool hasPhraseCompletions() const { return !m_completions.empty(); }
 
-  // aligned with the candidate list the composer last collected
-  const vector<bool>& latestCandidateContextPicks() const {
-    static const vector<bool> empty;
-    if (!m_completions.empty()) return empty;
-    return m_manjusri.latestCandidateContextPicks();
+  // aligned with the candidate list last opened, composed characters first;
+  // empty while phrase completions are shown
+  vector<bool> latestCandidateContextPicks() const {
+    if (!m_completions.empty()) return vector<bool>();
+    vector<bool> picks(m_compositionLengths.size(), false);
+    const vector<bool>& collected = m_manjusri.latestCandidateContextPicks();
+    picks.insert(picks.end(), collected.begin(), collected.end());
+    return picks;
   }
 
  protected:
@@ -599,6 +920,46 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   bool updateTypingRepairSink(OVLoaderService* loaderService);
   void updateSentenceLogSink(OVLoaderService* loaderService);
 #endif
+  bool cycleWithTab(OVTextBuffer* composingText);
+  bool cycleWithTabOrOpenWindow(OVTextBuffer* readingText,
+                                OVTextBuffer* composingText,
+                                OVCandidateService* candidateService,
+                                OVLoaderService* loaderService);
+  size_t candidatesPerPage();
+  void finishTabCycle(OVTextBuffer* readingText, OVTextBuffer* composingText,
+                      OVCandidateService* candidateService,
+                      OVLoaderService* loaderService);
+  void popOverflowingComposition(OVTextBuffer* composingText,
+                                 OVLoaderService* loaderService);
+  bool handleOptionDigitKey(OVKey* key, OVTextBuffer* readingText,
+                            OVTextBuffer* composingText,
+                            OVLoaderService* loaderService);
+
+  // Mixed alphanumeric input: keys are read as Bopomofo until the sequence can
+  // no longer be one syllable, then the raw keys fall back to ASCII.
+  bool mixedAlphanumericActive();
+  bool handleMixedAlphanumericKey(OVKey* key, OVTextBuffer* readingText,
+                                  OVTextBuffer* composingText,
+                                  OVLoaderService* loaderService);
+  void appendMixedCharacter(char c, bool forceASCII);
+  void rebuildMixedState();
+  bool correctMistypedReading(char c, StringFilter* filter);
+  bool mixedReadingIsComposable(StringFilter* filter);
+  bool composeAfterLeadingDigits(StringFilter* filter, bool finishedBySpace);
+  bool composeAfterLeadingWord(StringFilter* filter, bool finishedBySpace);
+  void flushMixedASCII(bool appendSpace, StringFilter* filter);
+  void clearMixedState();
+  void finishMixedEdit(OVTextBuffer* readingText, OVTextBuffer* composingText,
+                       bool commitNow, OVLoaderService* loaderService);
+
+  // Closing brackets: a punctuation key whose candidates close the innermost
+  // bracket still open shows that closing one ( 【標題 then ] gives 】 ).
+  bool handleKeyUntracked(OVKey* key, OVTextBuffer* readingText,
+                                 OVTextBuffer* composingText,
+                                 OVCandidateService* candidateService,
+                                 OVLoaderService* loaderService);
+  void pairClosingBracket(size_t block);
+  void trackCommittedBrackets(OVTextBuffer* composingText);
 
   OVIMSmartMandarin* m_module;
 #if CHIAKEY_TYPING_LOGS
@@ -618,6 +979,49 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   string m_completionDismissedText;
   // a lone ` waiting for the key it turns into full-width punctuation
   bool m_backtickPending = false;
+
+  // Parts each composed candidate replaces, for the composed candidates that
+  // lead the open candidate list; see handleKey's candidate window.
+  vector<size_t> m_compositionLengths;
+
+  // Tab at the end of the composing text cycles the last block through its
+  // Tab entries, shown in the composing text only; the next other key first
+  // chooses the one shown, and Tab after the last opens the candidate window.
+  // The entries index the list collected for the block: the keys, the reading
+  // (when TabCycleShowsReading is on), then the words of the window's first
+  // page that change the text. kTabDigitsEntry stands for a run of blocks
+  // typed with digits alone, shown as its digits (m_tabDigits, from block
+  // m_tabDigitsFrom), and comes first. The number those digits (or the last
+  // block's, 巴 typed as 18) spell follows in Chinese numerals
+  // (m_tabNumerals, replacing the blocks from m_tabNumeralsFrom), entries
+  // kTabNumeralEntry and on. m_tabCycleCount is the number of entries (0: no
+  // cycle), m_tabCycleAt the one shown.
+  vector<size_t> m_tabCycleEntries;
+  size_t m_tabCycleCount;
+  size_t m_tabCycleAt;
+  string m_tabDigits;
+  size_t m_tabDigitsFrom;
+  vector<string> m_tabNumerals;
+  size_t m_tabNumeralsFrom;
+
+  string m_mixedASCIIBuffer;
+  // Parallel to m_mixedASCIIBuffer: characters typed as English on purpose
+  // (shifted letters), which never count as Bopomofo.
+  vector<bool> m_mixedASCIIForced;
+  bool m_mixedASCIIMode;
+  // The keys correctMistypedReading() last turned into the block before
+  // m_correctedCursor (ui3. as 有); empty once anything else happens. A run
+  // typed right after it that turns English takes it back (ui3.js).
+  string m_correctedKeys;
+  size_t m_correctedCursor;
+
+  // Opening brackets already committed and not closed since, innermost last
+  // (at most kMaxCommittedOpenings): 【 sent with Return still pairs with the
+  // ] typed after it. Only what this context committed counts; text in the
+  // app is never read. Forgotten when the app may have moved on without us:
+  // clear() (focus, a click on the composing text), Return, Backspace or the
+  // arrows with nothing composing.
+  vector<string> m_committedOpenings;
 };
 
 class OVIMSmartMandarin : public OVInputMethod {
@@ -682,6 +1086,31 @@ class OVIMSmartMandarin : public OVInputMethod {
   bool m_cfgTypingRepairLog = false;
   bool m_cfgTypingSentenceLog = false;
 #endif
+  bool m_cfgMixedAlphanumericalEnabled;
+  bool m_cfgShowEmojiCandidates;
+  bool m_cfgShowRareCharacters;
+  // Off, the keys and the reading leave the candidate window; Tab still
+  // reaches the keys (and the reading, with m_cfgTabCycleShowsReading).
+  bool m_cfgShowAccessoryRow;
+  // On, Tab shows the block's reading (ㄇㄛ) before its other candidates.
+  bool m_cfgTabCycleShowsReading;
+  // On, Option with a top-row digit types the digit (with Shift, the symbol
+  // above it) instead of the keyboard layout's Option character.
+  bool m_cfgOptionKeyTypesDigits;
+  // On, a closing bracket key closes the bracket still open; see
+  // OVIMSmartMandarinContext::pairClosingBracket().
+  bool m_cfgAutoPairBrackets;
+  // english-words.txt (SCOWL) and english-words-supplement.txt: each word, in
+  // lower case, to its SCOWL size level (supplement words 0); lower is more
+  // common. Mixed input splits keys into such a word and a syllable.
+  map<string, int> m_englishWords;
+  CandidateTable m_emojiTable;
+  CandidateTable m_compositionTable;
+  // Rare characters (CJK Extension B on) the lexicon lacks, by the absolute
+  // order string of their reading; loaded the first time the option is on.
+  CandidateTable m_rareReadingTable;
+  bool m_rareReadingsLoaded;
+  string m_dataTablesPath;
 
   size_t m_cfgComposingTextBufferSize;
 };

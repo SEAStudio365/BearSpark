@@ -31,6 +31,12 @@
 #include "OVIMMandarinKeyUtils.h"
 #include "OVIMMandarinConfig.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+
 //#ifdef OVIMSMARTMANDARIN_USE_SQLITE_CRYPTO
 // using namespace std;
 // pair<char*, size_t> ObtenirUserDonneCle();
@@ -49,6 +55,116 @@ static bool OVIMSmartMandarinShouldCommitShiftedLetter(const OVKey* key) {
   unsigned int keyCode = key->keyCode();
   return (keyCode >= 'a' && keyCode <= 'z') ||
          (keyCode >= 'A' && keyCode <= 'Z');
+}
+
+// DataTables/emoji-zh-hant.txt and han-compositions.txt, from the generators in
+// Scripts/. Both optional: without one, its candidates simply never show.
+static void OVIMSmartMandarinLoadCandidateTable(const string& path,
+                                                CandidateTable& table) {
+  table.clear();
+  ifstream stream(path.c_str());
+  string line;
+  while (getline(stream, line)) {
+    if (line.empty() || line[0] == '#') continue;
+    size_t tab = line.find('\t');
+    if (tab == string::npos) continue;
+    vector<string>& emoji = table[line.substr(0, tab)];
+    istringstream rest(line.substr(tab + 1));
+    string one;
+    while (rest >> one) emoji.push_back(one);
+  }
+}
+
+// rare-readings.txt is keyed by Bopomofo, the lexicon's blocks by the absolute
+// order string of their syllable.
+static void OVIMSmartMandarinLoadRareReadings(const string& path,
+                                              CandidateTable& table) {
+  CandidateTable byReading;
+  OVIMSmartMandarinLoadCandidateTable(path, byReading);
+  table.clear();
+  for (CandidateTable::const_iterator iter = byReading.begin();
+       iter != byReading.end(); ++iter) {
+    BPMF syllable = BPMF::FromComposedString(iter->first);
+    if (syllable.isEmpty()) continue;
+    vector<string>& characters = table[syllable.absoluteOrderString()];
+    characters.insert(characters.end(), iter->second.begin(),
+                      iter->second.end());
+  }
+}
+
+// english-words.txt lists words under "@<level>" lines; a file without them
+// (english-words-supplement.txt) gives every word defaultLevel. Letters only,
+// folded to lower case; a word keeps its lowest level. Optional, like the
+// candidate tables: without the files no keys are split.
+static void OVIMSmartMandarinLoadEnglishWords(const string& path,
+                                              int defaultLevel,
+                                              map<string, int>& words) {
+  ifstream stream(path.c_str());
+  string line;
+  int level = defaultLevel;
+  while (getline(stream, line)) {
+    while (line.size() && (line[line.size() - 1] == '\r' ||
+                           line[line.size() - 1] == ' '))
+      line.erase(line.size() - 1);
+    if (line.empty() || line[0] == '#') continue;
+    if (line[0] == '@') {
+      level = atoi(line.c_str() + 1);
+      continue;
+    }
+    bool letters = true;
+    for (size_t i = 0; i < line.size() && letters; i++) {
+      char c = line[i];
+      letters = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+      line[i] = tolower(c);
+    }
+    if (!letters) continue;
+    map<string, int>::iterator found = words.find(line);
+    if (found == words.end())
+      words[line] = level;
+    else if (level < found->second)
+      found->second = level;
+  }
+}
+
+// Bracket pairs, opening then closing, as the punctuation keys offer them.
+static const char* const kOVIMSmartMandarinBracketPairs[][2] = {
+    {"「", "」"}, {"『", "』"}, {"《", "》"}, {"〈", "〉"}, {"【", "】"},
+    {"〔", "〕"}, {"｛", "｝"}, {"“", "”"},   {"‘", "’"},   {"﹁", "﹂"},
+    {"﹃", "﹄"}, {"（", "）"}, {"︵", "︶"}, {"(", ")"},   {"［", "］"},
+    {"︻", "︼"}, {"︽", "︾"}, {"︷", "︸"}, {"︹", "︺"}};
+
+static const size_t kOVIMSmartMandarinBracketPairCount =
+    sizeof(kOVIMSmartMandarinBracketPairs) /
+    sizeof(kOVIMSmartMandarinBracketPairs[0]);
+
+static const size_t kMaxCommittedOpenings = 8;
+
+// Feeds one character to a stack of opening brackets: an opening one is
+// pushed, a closing one pops the innermost of its kind, and the ones above
+// it, left open inside it, go too.
+static void OVIMSmartMandarinTrackBracket(const string& character,
+                                          vector<string>& openings) {
+  for (size_t i = 0; i < kOVIMSmartMandarinBracketPairCount; i++) {
+    if (character == kOVIMSmartMandarinBracketPairs[i][0]) {
+      openings.push_back(character);
+      return;
+    }
+    if (character != kOVIMSmartMandarinBracketPairs[i][1]) continue;
+    for (size_t at = openings.size(); at-- > 0;) {
+      if (openings[at] == kOVIMSmartMandarinBracketPairs[i][0]) {
+        openings.erase(openings.begin() + at, openings.end());
+        return;
+      }
+    }
+    return;
+  }
+}
+
+static string OVIMSmartMandarinClosingBracket(const string& opening) {
+  for (size_t i = 0; i < kOVIMSmartMandarinBracketPairCount; i++)
+    if (opening == kOVIMSmartMandarinBracketPairs[i][0])
+      return kOVIMSmartMandarinBracketPairs[i][1];
+  return string();
 }
 
 static bool OVIMSmartMandarinReadingShouldComposeAsPassthrough(
@@ -82,7 +198,13 @@ OVIMSmartMandarinContext::OVIMSmartMandarinContext(OVIMSmartMandarin* module)
       m_cursor(0),
       m_BPMFReading(0),
       m_markMode(false),
-      m_markCursor(true) {}
+      m_markCursor(true),
+      m_tabCycleCount(0),
+      m_tabCycleAt(0),
+      m_tabDigitsFrom(0),
+      m_tabNumeralsFrom(0),
+      m_mixedASCIIMode(false),
+      m_correctedCursor(0) {}
 
 const BopomofoKeyboardLayout*
 OVIMSmartMandarinContext::currentKeyboardLayout() {
@@ -96,7 +218,9 @@ OVIMSmartMandarinContext::currentKeyboardLayout() {
 
 void OVIMSmartMandarinContext::startSession(OVLoaderService* loaderService) {
   m_BPMFReading.setKeyboardLayout(currentKeyboardLayout());
-  m_BPMFReading.clear();
+  clearMixedState();
+  m_committedOpenings.clear();
+  m_tabCycleCount = 0;
   m_manjusri.clear();
   m_cursor = m_manjusri.cursorLeftBound();
   m_markMode = false;
@@ -145,7 +269,9 @@ void OVIMSmartMandarinContext::clear(OVLoaderService* loaderService) {
   // in our case will be very slow, so the cut.
 
   m_BPMFReading.setKeyboardLayout(currentKeyboardLayout());
-  m_BPMFReading.clear();
+  clearMixedState();
+  m_committedOpenings.clear();
+  m_tabCycleCount = 0;
   m_manjusri.clear();
   m_cursor = m_manjusri.cursorLeftBound();
   m_markMode = false;
@@ -227,9 +353,779 @@ void OVIMSmartMandarinContext::refreshPhraseCompletion(
 void OVIMSmartMandarinContext::refreshComposingText(
     OVTextBuffer* composingText) {
   composingText->setText(m_manjusri.composedString());
-  composingText->setCursorPosition(m_cursor - m_manjusri.cursorLeftBound());
+  composingText->setCursorPosition(m_manjusri.characterOffsetForCursor(m_cursor));
   composingText->setWordSegments(m_manjusri.wordSegments());
   composingText->updateDisplay();
+}
+
+static const size_t kTabDigitsEntry = (size_t)-1;
+// m_tabNumerals[i] is entry kTabNumeralEntry - i.
+static const size_t kTabNumeralEntry = (size_t)-2;
+static const size_t kTabNumeralEntryCount = 3;
+
+static bool OVIMSmartMandarinIsTabNumeralEntry(size_t entry) {
+  return entry <= kTabNumeralEntry &&
+         entry > kTabNumeralEntry - kTabNumeralEntryCount;
+}
+
+// A number read out in Chinese numerals: 2026 as 兩千零二十六, or with
+// financial characters as 貳仟零貳拾陸. One 零 stands for each run of zeros
+// between digits (10005 一萬零五, 102003000 一億零兩百萬三千 -- a group's
+// trailing zeros are not read). Ten leads as 十 (12 十二, but 112 一百一十二);
+// 2 is 兩 before 千 and 百 and as a whole 萬, 億 or 兆 group (兩萬, 十二萬).
+static string OVIMSmartMandarinReadNumber(const string& digits,
+                                          bool financial) {
+  static const char* const kPlainDigits[] = {"零", "一", "二", "三", "四",
+                                             "五", "六", "七", "八", "九"};
+  static const char* const kFinancialDigits[] = {"零", "壹", "貳", "參", "肆",
+                                                 "伍", "陸", "柒", "捌", "玖"};
+  static const char* const kPlainUnits[] = {"千", "百", "十", ""};
+  static const char* const kFinancialUnits[] = {"仟", "佰", "拾", ""};
+  static const char* const kGroups[] = {"", "萬", "億", "兆"};
+
+  size_t groups = (digits.size() + 3) / 4;
+  string padded = string(groups * 4 - digits.size(), '0') + digits;
+  string result;
+  bool started = false;
+  bool zero = false;
+  for (size_t g = 0; g < groups; g++) {
+    string group = padded.substr(g * 4, 4);
+    size_t groupUnit = groups - 1 - g;
+    if (group == "0000") {
+      if (started) zero = true;
+      continue;
+    }
+    for (size_t p = 0; p < 4; p++) {
+      int value = group[p] - '0';
+      if (!value) {
+        if (started) zero = true;
+        continue;
+      }
+      if (zero) result += "零";
+      zero = false;
+      if (financial)
+        result += kFinancialDigits[value];
+      else if (value == 2 && (p < 2 || (group == "0002" && groupUnit)))
+        result += "兩";
+      else if (!(value == 1 && p == 2 && !started))
+        result += kPlainDigits[value];
+      result += financial ? kFinancialUnits[p] : kPlainUnits[p];
+      started = true;
+    }
+    result += kGroups[groupUnit];
+    zero = false;
+  }
+  return started ? result : string("零");
+}
+
+// What Tab offers for a run of digits: digit by digit (二〇二六), read out
+// (兩千零二十六) and financial (貳仟零貳拾陸), each once. A number with a
+// leading zero (0912) or past 兆 (16 digits) is offered digit by digit only.
+static vector<string> OVIMSmartMandarinChineseNumerals(const string& digits) {
+  static const char* const kDigits[] = {"〇", "一", "二", "三", "四",
+                                        "五", "六", "七", "八", "九"};
+  vector<string> result;
+  if (digits.empty()) return result;
+  string plain;
+  for (size_t i = 0; i < digits.size(); i++) {
+    if (digits[i] < '0' || digits[i] > '9') return result;
+    plain += kDigits[digits[i] - '0'];
+  }
+  result.push_back(plain);
+  if ((digits[0] == '0' && digits.size() > 1) || digits.size() > 16)
+    return result;
+  string readings[] = {OVIMSmartMandarinReadNumber(digits, false),
+                       OVIMSmartMandarinReadNumber(digits, true)};
+  for (size_t i = 0; i < 2; i++)
+    if (find(result.begin(), result.end(), readings[i]) == result.end())
+      result.push_back(readings[i]);
+  return result;
+}
+
+// Candidates on a page of the candidate window, as handleKey sets it up.
+size_t OVIMSmartMandarinContext::candidatesPerPage() {
+  if (m_module->m_cfgCandidateSelectionKeys.size())
+    return m_module->m_cfgCandidateSelectionKeys.size();
+  const BopomofoKeyboardLayout* layout =
+      BopomofoKeyboardLayout::LayoutForName(m_module->m_cfgKeyboardLayout);
+  if (layout == BopomofoKeyboardLayout::HsuLayout() ||
+      layout == BopomofoKeyboardLayout::ETen26Layout())
+    return 8;
+  return 9;
+}
+
+// Shows the next of the last block's Tab entries. False when there is none
+// left (or none at all): the caller opens the candidate window instead.
+bool OVIMSmartMandarinContext::cycleWithTab(OVTextBuffer* composingText) {
+  if (!m_tabCycleCount) {
+    // The block the candidate window would open on, with the same list.
+    size_t candidateCursor = m_cursor;
+    if (!m_module->m_cfgCandidateCursorAtEndOfTargetBlock &&
+        candidateCursor == m_manjusri.cursorRightBound())
+      candidateCursor--;
+    vector<string> candidates = m_manjusri.collectCandidates(
+        candidateCursor, m_module->m_cfgCandidateCursorAtEndOfTargetBlock,
+        m_module->m_cfgShowEmojiCandidates ? &m_module->m_emojiTable : 0,
+        mixedAlphanumericActive() ? currentKeyboardLayout() : 0,
+        m_module->m_cfgShowRareCharacters ? &m_module->m_rareReadingTable : 0);
+    m_compositionLengths.clear();
+    size_t count = m_manjusri.accessoryCandidateCount();
+    if (count > candidates.size()) count = 0;
+    size_t firstAccessory = candidates.size() - count;
+    m_tabDigits = mixedAlphanumericActive()
+                      ? m_manjusri.trailingDigitKeys(currentKeyboardLayout(),
+                                                     &m_tabDigitsFrom)
+                      : string();
+
+    // The number in Chinese numerals: of the digit run, or else of the
+    // digits that typed the last block (巴 as 18), right after those keys.
+    string numeralDigits = m_tabDigits;
+    m_tabNumeralsFrom = m_tabDigitsFrom;
+    if (numeralDigits.empty()) {
+      numeralDigits = m_manjusri.lastBlockDigits(currentKeyboardLayout());
+      m_tabNumeralsFrom = m_manjusri.cursorRightBound() - 1;
+    }
+    m_tabNumerals = OVIMSmartMandarinChineseNumerals(numeralDigits);
+    bool numeralsPending = m_tabNumerals.size() > 0;
+
+    m_tabCycleEntries.clear();
+    if (m_tabDigits.size()) {
+      // Digits typed as digits already show as themselves (2026).
+      vector<string> chars =
+          OVUTF8Helper::SplitStringByCodePoint(m_manjusri.composedString());
+      size_t from = min(m_manjusri.characterOffsetForCursor(m_tabDigitsFrom),
+                        chars.size());
+      string shownTail;
+      for (size_t i = from; i < chars.size(); i++) shownTail += chars[i];
+      if (shownTail != m_tabDigits)
+        m_tabCycleEntries.push_back(kTabDigitsEntry);
+      for (size_t i = 0; i < m_tabNumerals.size(); i++)
+        m_tabCycleEntries.push_back(kTabNumeralEntry - i);
+      numeralsPending = false;
+    }
+    for (size_t i = firstAccessory; i < candidates.size(); i++)
+      if (i == m_manjusri.keysCandidateIndex() ||
+          m_module->m_cfgTabCycleShowsReading) {
+        m_tabCycleEntries.push_back(i);
+        if (numeralsPending && i == m_manjusri.keysCandidateIndex()) {
+          for (size_t n = 0; n < m_tabNumerals.size(); n++)
+            m_tabCycleEntries.push_back(kTabNumeralEntry - n);
+          numeralsPending = false;
+        }
+      }
+    if (numeralsPending)
+      for (size_t n = 0; n < m_tabNumerals.size(); n++)
+        m_tabCycleEntries.push_back(kTabNumeralEntry - n);
+    const string& shown = m_manjusri.composedString();
+    size_t pageEnd = min(firstAccessory, candidatesPerPage());
+    for (size_t i = 0; i < pageEnd; i++) {
+      size_t end;
+      if (m_manjusri.composedStringWithCandidate(i, &end) != shown)
+        m_tabCycleEntries.push_back(i);
+    }
+    if (m_tabCycleEntries.empty()) return false;
+    m_tabCycleCount = m_tabCycleEntries.size();
+    m_tabCycleAt = 0;
+  } else if (++m_tabCycleAt >= m_tabCycleCount) {
+    m_tabCycleCount = 0;
+    refreshComposingText(composingText);
+    return false;
+  }
+
+  size_t entry = m_tabCycleEntries[m_tabCycleAt];
+  if (entry == kTabDigitsEntry || OVIMSmartMandarinIsTabNumeralEntry(entry)) {
+    bool digits = entry == kTabDigitsEntry;
+    const string& shown =
+        digits ? m_tabDigits : m_tabNumerals[kTabNumeralEntry - entry];
+    vector<string> chars =
+        OVUTF8Helper::SplitStringByCodePoint(m_manjusri.composedString());
+    size_t from = min(m_manjusri.characterOffsetForCursor(
+                          digits ? m_tabDigitsFrom : m_tabNumeralsFrom),
+                      chars.size());
+    string text;
+    for (size_t i = 0; i < from; i++) text += chars[i];
+    text += shown;
+    composingText->setText(text);
+    composingText->setCursorPosition(
+        from + OVUTF8Helper::SplitStringByCodePoint(shown).size());
+    composingText->setWordSegments(vector<pair<size_t, size_t> >());
+    composingText->updateDisplay();
+    return true;
+  }
+  size_t end;
+  composingText->setText(m_manjusri.composedStringWithCandidate(entry, &end));
+  composingText->setCursorPosition(end);
+  composingText->setWordSegments(vector<pair<size_t, size_t> >());
+  composingText->updateDisplay();
+  return true;
+}
+
+// Tab at the end: the next Tab entry, or the candidate window once there is
+// none left, opened as Down opens it.
+bool OVIMSmartMandarinContext::cycleWithTabOrOpenWindow(
+    OVTextBuffer* readingText, OVTextBuffer* composingText,
+    OVCandidateService* candidateService, OVLoaderService* loaderService) {
+  if (cycleWithTab(composingText)) return true;
+  OVKey down = loaderService->makeOVKey(OVKeyCode::Down);
+  return handleKey(&down, readingText, composingText, candidateService,
+                   loaderService);
+}
+
+// Ends a Tab cycle, choosing the entry it shows.
+void OVIMSmartMandarinContext::finishTabCycle(
+    OVTextBuffer* readingText, OVTextBuffer* composingText,
+    OVCandidateService* candidateService, OVLoaderService* loaderService) {
+  size_t at = m_tabCycleAt;
+  size_t count = m_tabCycleCount;
+  m_tabCycleCount = 0;
+  if (at >= count) return;
+  size_t entry = m_tabCycleEntries[at];
+  bool digits = entry == kTabDigitsEntry;
+  if (!digits && !OVIMSmartMandarinIsTabNumeralEntry(entry)) {
+    candidateSelected(candidateService, string(), entry, readingText,
+                      composingText, loaderService);
+    return;
+  }
+
+  // The digit run becomes its digits, or the number its numerals, one
+  // passthru per character like any number.
+  OVIMSmartMandarinStringFilter filter(
+      m_module->m_cfgUseCharactersSupportedByEncoding,
+      loaderService->encodingService());
+  size_t from = digits ? m_tabDigitsFrom : m_tabNumeralsFrom;
+  vector<string> chars = OVUTF8Helper::SplitStringByCodePoint(
+      digits ? m_tabDigits : m_tabNumerals[kTabNumeralEntry - entry]);
+  for (size_t i = m_manjusri.cursorRightBound(); i > from; i--)
+    m_manjusri.deleteAt(from, &filter);
+  m_cursor = from;
+  for (size_t i = 0; i < chars.size(); i++)
+    if (m_manjusri.insertAt(m_cursor, string("_passthru_") + chars[i] + " ",
+                            &filter))
+      m_cursor++;
+  m_manjusri.update();
+  m_manjusri.forgetKeysCandidate();
+  refreshComposingText(composingText);
+}
+
+// Commits the head of the composing text once it outgrows the configured
+// buffer size.
+void OVIMSmartMandarinContext::popOverflowingComposition(
+    OVTextBuffer* composingText, OVLoaderService* loaderService) {
+  if (m_BPMFReading.isEmpty() &&
+      m_manjusri.cursorRightBound() >
+          (m_module->m_cfgComposingTextBufferSize + 1) /* 31 */) {
+    // loaderService->logger(OVIMMANDARIN_IDENTIFIER) << "popping" << endl;
+
+    string popped;
+    string nextComposed;
+    bool continuePop;
+
+    // we need to pop up the half-width spaces that come after the popped-up
+    // chars, otherwise some Windows app (e.g. Outlook Express) will act with
+    // quirks (e.g. repeated commit of present composing buffer)
+    do {
+      continuePop = false;
+#if CHIAKEY_TYPING_LOGS
+      const SentenceWords before = m_manjusri.onScreenWords();
+#endif
+      pair<bool, string> shifted = m_manjusri.shift();
+      if (!shifted.first) break;
+      popped += shifted.second;
+#if CHIAKEY_TYPING_LOGS
+      if (before.size()) {
+        SentenceWord head = before[0];
+        head.text = shifted.second;
+        m_sentenceLogTracker.shifted(head);
+      }
+#endif
+      if (m_cursor != m_manjusri.cursorLeftBound()) {
+        const size_t shiftedLength =
+            OVUTF8Helper::SplitStringByCodePoint(shifted.second).size();
+        const size_t cursorOffset = m_cursor - m_manjusri.cursorLeftBound();
+        m_cursor = shiftedLength >= cursorOffset ? m_manjusri.cursorLeftBound()
+                                                 : m_cursor - shiftedLength;
+      }
+      m_manjusri.update();
+      m_manjusri.logStats(loaderService);
+
+      nextComposed = m_manjusri.composedString();
+      if (nextComposed.size()) {
+        if (nextComposed[0] == ' ') {
+          continuePop = true;
+        }
+      }
+    } while (continuePop);
+
+    composingText->setText(popped);
+    composingText->commitAsTextSegment();
+  }
+}
+
+#pragma mark - Mixed alphanumeric input
+
+// Only layouts where each key fills one fixed slot can tell "one syllable"
+// from "several keys" by comparing key sequences; Hsu and ETen26 reuse keys
+// across slots, and Pinyin has no slots at all.
+bool OVIMSmartMandarinContext::mixedAlphanumericActive() {
+  if (!m_module->m_cfgMixedAlphanumericalEnabled) return false;
+  const BopomofoKeyboardLayout* layout = currentKeyboardLayout();
+  return layout == BopomofoKeyboardLayout::StandardLayout() ||
+         layout == BopomofoKeyboardLayout::ETenLayout() ||
+         layout == BopomofoKeyboardLayout::IBMLayout();
+}
+
+// Keys stay Bopomofo only while the reading, read back as keys, is exactly
+// what was typed. A key that overwrites a filled slot or arrives out of slot
+// order turns the whole run into ASCII.
+void OVIMSmartMandarinContext::appendMixedCharacter(char c, bool forceASCII) {
+  m_mixedASCIIBuffer += c;
+  m_mixedASCIIForced.push_back(forceASCII);
+  if (m_mixedASCIIMode) return;
+
+  bool phonetic = !forceASCII && m_BPMFReading.isValidKey(c);
+  if (phonetic) {
+    m_BPMFReading.combineKey(c);
+    BPMF syllable = m_BPMFReading.syllable();
+    // A tone with nothing before it is a digit (3, 4, 6 and 7 on Standard).
+    phonetic = (syllable.hasConsonant() || syllable.hasMiddleVowel() ||
+                syllable.hasVowel()) &&
+               m_BPMFReading.keyboardLayout()->keySequenceFromSyllable(
+                   syllable) == m_mixedASCIIBuffer;
+  }
+  if (!phonetic) {
+    m_mixedASCIIMode = true;
+    m_BPMFReading.clear();
+  }
+}
+
+// A toned reading that is no word (ui3, ㄧㄛˇ) has just turned the run into
+// English. Without mixed input the reading stays and the next key overwrites
+// its slot, so ui3 then . reads ㄧㄡˇ, 有; this keeps that fix. The key has to
+// replace a consonant, medial or vowel already typed, keeping the tone, and
+// the result has to be a word: anything else (ui3.js, v2.0) stays English.
+bool OVIMSmartMandarinContext::correctMistypedReading(char c,
+                                                       StringFilter* filter) {
+  if (!m_mixedASCIIMode || m_mixedASCIIBuffer.size() < 2) return false;
+  for (size_t i = 0; i < m_mixedASCIIForced.size(); i++)
+    if (m_mixedASCIIForced[i]) return false;
+
+  const BopomofoKeyboardLayout* layout = currentKeyboardLayout();
+  BopomofoReadingBuffer reading(layout);
+  const string& raw = m_mixedASCIIBuffer;
+  for (size_t i = 0; i < raw.size(); i++) {
+    if (!reading.isValidKey(raw[i])) return false;
+    // Only the last key may be the tone.
+    if (reading.hasToneMarker()) return false;
+    reading.combineKey(raw[i]);
+  }
+  BPMF typed = reading.syllable();
+  if (!typed.hasToneMarker() ||
+      !(typed.hasConsonant() || typed.hasMiddleVowel() || typed.hasVowel()) ||
+      layout->keySequenceFromSyllable(typed) != raw)
+    return false;
+
+  if (!reading.isValidKey(c)) return false;
+  reading.combineKey(c);
+  BPMF corrected = reading.syllable();
+  if (corrected == typed ||
+      corrected.toneMarkerComponent() != typed.toneMarkerComponent() ||
+      corrected.hasConsonant() != typed.hasConsonant() ||
+      corrected.hasMiddleVowel() != typed.hasMiddleVowel() ||
+      corrected.hasVowel() != typed.hasVowel())
+    return false;
+
+  if (OVIMSmartMandarinReadingShouldComposeAsPassthrough(reading) ||
+      !m_module->m_LM->isInDictionary(corrected.absoluteOrderString(), true,
+                                      filter))
+    return false;
+
+  if (!m_manjusri.insertAt(m_cursor, corrected.absoluteOrderString(), filter))
+    return false;
+  m_cursor++;
+  m_correctedKeys = raw + c;
+  m_correctedCursor = m_cursor;
+  clearMixedState();
+  return true;
+}
+
+void OVIMSmartMandarinContext::rebuildMixedState() {
+  string raw = m_mixedASCIIBuffer;
+  vector<bool> forced = m_mixedASCIIForced;
+  bool wasASCII = m_mixedASCIIMode;
+  clearMixedState();
+  for (size_t i = 0; i < raw.size(); i++)
+    appendMixedCharacter(raw[i], forced[i]);
+
+  // A tone key ends a reading; one left in the buffer was not a word.
+  if (wasASCII && !m_mixedASCIIMode && m_BPMFReading.hasToneMarker()) {
+    m_mixedASCIIMode = true;
+    m_BPMFReading.clear();
+  }
+}
+
+bool OVIMSmartMandarinContext::mixedReadingIsComposable(StringFilter* filter) {
+  if (m_mixedASCIIMode || m_BPMFReading.isEmpty()) return false;
+  if (OVIMSmartMandarinReadingShouldComposeAsPassthrough(m_BPMFReading))
+    return false;
+  return m_module->m_LM->isInDictionary(
+      m_BPMFReading.syllable().absoluteOrderString(), true, filter);
+}
+
+// An ASCII run that is a number and then a reading (3x.6, or 3wu0 and Space)
+// is the number as typed followed by the word: 3樓, 3天. The number ends at the
+// first key that is not a digit. Space finishes only readings of two keys or
+// more, so 5g and 3m stay as typed.
+bool OVIMSmartMandarinContext::composeAfterLeadingDigits(
+    StringFilter* filter, bool finishedBySpace) {
+  string raw = m_mixedASCIIBuffer;
+  vector<bool> forced = m_mixedASCIIForced;
+  size_t digits = 0;
+  while (digits < raw.size() && raw[digits] >= '0' && raw[digits] <= '9')
+    digits++;
+  if (!m_mixedASCIIMode || digits == 0 || digits == raw.size()) return false;
+  if (finishedBySpace && raw.size() - digits < 2) return false;
+
+  clearMixedState();
+  for (size_t i = digits; i < raw.size(); i++)
+    appendMixedCharacter(raw[i], forced[i]);
+  bool composable =
+      !m_mixedASCIIMode &&
+      m_BPMFReading.hasToneMarker() != finishedBySpace &&
+      mixedReadingIsComposable(filter);
+  if (!composable) {
+    clearMixedState();
+    m_mixedASCIIBuffer = raw;
+    m_mixedASCIIForced = forced;
+    m_mixedASCIIMode = true;
+    return false;
+  }
+
+  string reading = m_BPMFReading.syllable().absoluteOrderString();
+  for (size_t i = 0; i < digits; i++) {
+    string query = string("_passthru_") + raw[i] + " ";
+    if (m_manjusri.insertAt(m_cursor, query, filter)) m_cursor++;
+  }
+  if (m_manjusri.insertAt(m_cursor, reading, filter)) m_cursor++;
+  clearMixedState();
+  return true;
+}
+
+// An ASCII run that is an English word and then a reading (iphone283, or
+// iphoneru8 and Space) is the word as typed followed by the Chinese word:
+// iphone打, iphone家. The word, three letters or more, has to be in
+// m_englishWords; where the keys split more than one way, the most common
+// word wins, then the longer one. Left as typed when the keys before a tone
+// already spell a word (room4). A reading finished by Space needs a letter
+// key and another key: English typed in full (teamwork) is never cut, nor a
+// name with a number (covid19).
+bool OVIMSmartMandarinContext::composeAfterLeadingWord(StringFilter* filter,
+                                                       bool finishedBySpace) {
+  static const size_t kMinWordLength = 3;
+  const map<string, int>& words = m_module->m_englishWords;
+  const string raw = m_mixedASCIIBuffer;
+  const vector<bool> forced = m_mixedASCIIForced;
+  if (!m_mixedASCIIMode || words.empty() || raw.size() < kMinWordLength + 2)
+    return false;
+
+  string folded = raw;
+  for (size_t i = 0; i < folded.size(); i++) folded[i] = tolower(folded[i]);
+  if (words.count(finishedBySpace ? folded
+                                  : folded.substr(0, folded.size() - 1)))
+    return false;
+
+  const BopomofoKeyboardLayout* layout = currentKeyboardLayout();
+  size_t best = 0;
+  int bestLevel = 0;
+  string bestReading;
+  for (size_t split = 1; split + 2 <= raw.size(); split++) {
+    char c = folded[split - 1];
+    if (c < 'a' || c > 'z') break;
+    if (split < kMinWordLength) continue;
+    map<string, int>::const_iterator word = words.find(folded.substr(0, split));
+    if (word == words.end()) continue;
+    // Later splits are longer, so a tie goes to them.
+    if (best && word->second > bestLevel) continue;
+
+    bool letterKey = false, otherKey = false, forcedKey = false;
+    for (size_t i = split; i < raw.size(); i++) {
+      forcedKey = forcedKey || forced[i];
+      if (folded[i] >= 'a' && folded[i] <= 'z')
+        letterKey = true;
+      else
+        otherKey = true;
+    }
+    if (forcedKey || (finishedBySpace && !(letterKey && otherKey))) continue;
+
+    // Typed as mixed input types a syllable: each key fills its own slot.
+    BopomofoReadingBuffer reading(layout);
+    bool spelled = true;
+    for (size_t i = split; i < raw.size() && spelled; i++) {
+      if (!reading.isValidKey(raw[i]) || reading.hasToneMarker()) {
+        spelled = false;
+        break;
+      }
+      reading.combineKey(raw[i]);
+      BPMF syllable = reading.syllable();
+      spelled = (syllable.hasConsonant() || syllable.hasMiddleVowel() ||
+                 syllable.hasVowel()) &&
+                layout->keySequenceFromSyllable(syllable) ==
+                    raw.substr(split, i - split + 1);
+    }
+    if (!spelled || reading.hasToneMarker() == finishedBySpace ||
+        OVIMSmartMandarinReadingShouldComposeAsPassthrough(reading))
+      continue;
+    string query = reading.syllable().absoluteOrderString();
+    if (!m_module->m_LM->isInDictionary(query, true, filter)) continue;
+
+    best = split;
+    bestLevel = word->second;
+    bestReading = query;
+  }
+  if (!best) return false;
+
+  for (size_t i = 0; i < best; i++) {
+    string query = string("_passthru_") + raw[i] + " ";
+    if (m_manjusri.insertAt(m_cursor, query, filter)) m_cursor++;
+  }
+  if (m_manjusri.insertAt(m_cursor, bestReading, filter)) m_cursor++;
+  clearMixedState();
+  return true;
+}
+
+// One passthru node per character keeps the composing cursor in step with
+// the text it shows.
+void OVIMSmartMandarinContext::flushMixedASCII(bool appendSpace,
+                                               StringFilter* filter) {
+  for (size_t i = 0; i < m_mixedASCIIBuffer.size(); i++) {
+    string query = string("_passthru_") + m_mixedASCIIBuffer[i] + " ";
+    if (m_manjusri.insertAt(m_cursor, query, filter)) m_cursor++;
+  }
+  if (appendSpace &&
+      m_manjusri.insertAt(m_cursor, "_passthru_space ", filter))
+    m_cursor++;
+  clearMixedState();
+}
+
+void OVIMSmartMandarinContext::clearMixedState() {
+  m_mixedASCIIBuffer.clear();
+  m_mixedASCIIForced.clear();
+  m_mixedASCIIMode = false;
+  m_BPMFReading.clear();
+}
+
+void OVIMSmartMandarinContext::finishMixedEdit(OVTextBuffer* readingText,
+                                               OVTextBuffer* composingText,
+                                               bool commitNow,
+                                               OVLoaderService* loaderService) {
+  m_manjusri.update();
+  m_manjusri.logStats(loaderService);
+  if (m_cursor < m_manjusri.cursorLeftBound())
+    m_cursor = m_manjusri.cursorLeftBound();
+  if (m_cursor > m_manjusri.cursorRightBound())
+    m_cursor = m_manjusri.cursorRightBound();
+
+  readingText->setText(m_mixedASCIIMode ? m_mixedASCIIBuffer
+                                        : m_BPMFReading.composedString());
+  readingText->updateDisplay();
+
+  if (commitNow) {
+    vector<string> textSegments = m_manjusri.composedStringAsTextSegments();
+    for (vector<string>::const_iterator tsiter = textSegments.begin();
+         tsiter != textSegments.end(); ++tsiter) {
+      composingText->setText(*tsiter);
+      composingText->commitAsTextSegment();
+    }
+    m_manjusri.clear();
+    m_cursor = m_manjusri.cursorLeftBound();
+    m_markMode = false;
+    m_markCursor = m_cursor;
+    return;
+  }
+
+  composingText->clear();
+  popOverflowingComposition(composingText, loaderService);
+  refreshComposingText(composingText);
+}
+
+// Returns true when the key has been fully handled here; otherwise the
+// regular key handling runs, with any ASCII run already flushed.
+bool OVIMSmartMandarinContext::handleMixedAlphanumericKey(
+    OVKey* key, OVTextBuffer* readingText, OVTextBuffer* composingText,
+    OVLoaderService* loaderService) {
+  if (!mixedAlphanumericActive()) {
+    if (m_mixedASCIIMode || m_mixedASCIIBuffer.size()) clearMixedState();
+    return false;
+  }
+
+  // The regular path may have composed or cleared the reading since.
+  if (!m_mixedASCIIMode && m_BPMFReading.isEmpty()) clearMixedState();
+
+  OVIMSmartMandarinStringFilter filter(
+      m_module->m_cfgUseCharactersSupportedByEncoding,
+      loaderService->encodingService());
+  bool pending = m_mixedASCIIBuffer.size() > 0;
+  bool modified = key->isCtrlPressed() || key->isOptPressed() ||
+                  key->isAltPressed() || key->isCommandPressed() ||
+                  key->isCapsLockOn() || key->isNumLockOn() ||
+                  key->isDirectTextKey();
+  unsigned int keyCode = key->keyCode();
+  string received = key->receivedString();
+
+  if (!modified && received.size() == 1 && received[0] > ' ' &&
+      received[0] <= '~') {
+    char c = received[0];
+    bool isLetter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    // A shifted letter is English on purpose; its case follows the existing
+    // ShiftKeyAlwaysCommitUppercaseCharacters setting.
+    bool forceASCII = (c >= 'A' && c <= 'Z') ||
+                      (isLetter && key->isShiftPressed());
+    if (isLetter && key->isShiftPressed())
+      c = m_module->m_cfgShiftKeyAlwaysCommitUppercaseCharacters ? toupper(c)
+                                                                  : tolower(c);
+    bool phoneticCandidate = !forceASCII && m_BPMFReading.isValidKey(c);
+    // Outside a run, punctuation and shifted letters keep their usual meaning.
+    if (!pending && !phoneticCandidate) return false;
+
+    // Only a run started right after a correction can take it back.
+    if (m_correctedKeys.size() && !pending &&
+        (m_cursor != m_correctedCursor ||
+         m_cursor != m_manjusri.cursorRightBound()))
+      m_correctedKeys.clear();
+    if (!forceASCII && correctMistypedReading(c, &filter)) {
+      finishMixedEdit(readingText, composingText, false, loaderService);
+      return true;
+    }
+
+    appendMixedCharacter(c, forceASCII);
+    if (m_correctedKeys.size() && m_mixedASCIIMode) {
+      // The keys after the correction are English, so it was English all
+      // along (ui3.js): the corrected block goes back to its keys.
+      m_manjusri.deleteAt(m_cursor - 1, &filter);
+      m_cursor--;
+      string raw = m_correctedKeys + m_mixedASCIIBuffer;
+      clearMixedState();
+      m_mixedASCIIBuffer = raw;
+      m_mixedASCIIForced.assign(raw.size(), false);
+      m_mixedASCIIMode = true;
+      m_correctedKeys.clear();
+      finishMixedEdit(readingText, composingText, false, loaderService);
+      return true;
+    }
+
+    if (!m_mixedASCIIMode && m_BPMFReading.hasToneMarker()) {
+      if (mixedReadingIsComposable(&filter)) {
+        if (m_manjusri.insertAt(m_cursor,
+                                m_BPMFReading.syllable().absoluteOrderString(),
+                                &filter))
+          m_cursor++;
+        clearMixedState();
+      } else {
+        m_mixedASCIIMode = true;
+        m_BPMFReading.clear();
+      }
+    }
+    if (!composeAfterLeadingDigits(&filter, false))
+      composeAfterLeadingWord(&filter, false);
+    finishMixedEdit(readingText, composingText, false, loaderService);
+    return true;
+  }
+
+  m_correctedKeys.clear();
+  if (!pending) return false;
+
+  switch (keyCode) {
+    case OVKeyCode::Space:
+      if (modified || mixedReadingIsComposable(&filter)) break;
+      {
+        // Like an English word, a run on its own commits at once; within a
+        // sentence it stays in the composing buffer.
+        bool composingWasEmpty = m_manjusri.composedString().empty();
+        if (!m_mixedASCIIMode) {
+          // Still read as Bopomofo but not a word (the bare ㄅ the key 1
+          // types): Space types the Bopomofo, Return the keys.
+          if (m_manjusri.insertAt(m_cursor,
+                                  string("_passthru_") +
+                                      m_BPMFReading.composedString() + " ",
+                                  &filter))
+            m_cursor++;
+          clearMixedState();
+          finishMixedEdit(readingText, composingText, composingWasEmpty,
+                          loaderService);
+          return true;
+        }
+        if (composeAfterLeadingDigits(&filter, true) ||
+            composeAfterLeadingWord(&filter, true)) {
+          finishMixedEdit(readingText, composingText, false, loaderService);
+          return true;
+        }
+        flushMixedASCII(true, &filter);
+        finishMixedEdit(readingText, composingText, composingWasEmpty,
+                        loaderService);
+      }
+      return true;
+
+    case OVKeyCode::Return:
+      // A reading not finished with a tone is the keys, even one that spells
+      // a syllable on its own (g reads ㄕ, a word as 師): Space finishes it.
+      flushMixedASCII(false, &filter);
+      finishMixedEdit(readingText, composingText, true, loaderService);
+      return true;
+
+    case OVKeyCode::Backspace:
+      m_mixedASCIIBuffer.erase(m_mixedASCIIBuffer.size() - 1);
+      m_mixedASCIIForced.pop_back();
+      rebuildMixedState();
+      finishMixedEdit(readingText, composingText, false, loaderService);
+      return true;
+
+    case OVKeyCode::Esc:
+      clearMixedState();
+      finishMixedEdit(readingText, composingText, false, loaderService);
+      return true;
+  }
+
+  // Any other key ends an ASCII run as typed, then is handled as usual.
+  if (m_mixedASCIIMode) {
+    flushMixedASCII(false, &filter);
+    finishMixedEdit(readingText, composingText, false, loaderService);
+  }
+  return false;
+}
+
+#pragma mark - Option with a digit
+
+// Option with a top-row digit types the digit, and with Shift the symbol above
+// it, never a Bopomofo key: 18 is 18, not ㄅㄚ. Typed alone it goes straight
+// out; within a sentence it joins the composing text, where Tab can still
+// turn the number into Chinese numerals. Keys still pending in mixed input
+// are kept as typed (1 then Option-2 is 12, ab then Option-2 is ab2); a
+// Bopomofo reading still open otherwise has to be finished first.
+bool OVIMSmartMandarinContext::handleOptionDigitKey(
+    OVKey* key, OVTextBuffer* readingText, OVTextBuffer* composingText,
+    OVLoaderService* loaderService) {
+  static const char kShiftedDigits[] = ")!@#$%^&*(";
+  if (!m_module->m_cfgOptionKeyTypesDigits || !key->isOptPressed() ||
+      key->isCtrlPressed() || key->isCommandPressed())
+    return false;
+  unsigned int keyCode = key->keyCode();
+  if (keyCode < '0' || keyCode > '9') return false;
+  char c = key->isShiftPressed() ? kShiftedDigits[keyCode - '0'] : (char)keyCode;
+
+  OVIMSmartMandarinStringFilter filter(
+      m_module->m_cfgUseCharactersSupportedByEncoding,
+      loaderService->encodingService());
+  bool composingWasEmpty = m_manjusri.composedString().empty();
+  if (mixedAlphanumericActive() && m_mixedASCIIBuffer.size()) {
+    flushMixedASCII(false, &filter);
+  } else if (!m_BPMFReading.isEmpty()) {
+    loaderService->beep();
+    return true;
+  }
+
+  if (m_manjusri.insertAt(m_cursor, string("_passthru_") + c + " ", &filter))
+    m_cursor++;
+  finishMixedEdit(readingText, composingText, composingWasEmpty, loaderService);
+  return true;
 }
 
 bool OVIMSmartMandarinContext::addUserUnigram(
@@ -340,6 +1236,67 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
                                          OVLoaderService* loaderService) {
   OVSQLiteReadBatch readBatch(m_module->m_LM ? m_module->m_LM->connection()
                                              : 0);
+  // With nothing composing these keys reach the app, which may then change
+  // the text before the cursor; what was committed can no longer be trusted.
+  if (m_committedOpenings.size() && readingText->isEmpty() &&
+      composingText->isEmpty()) {
+    unsigned int keyCode = key->keyCode();
+    if (keyCode == OVKeyCode::Return || keyCode == OVKeyCode::Backspace ||
+        keyCode == OVKeyCode::Delete || keyCode == OVKeyCode::Left ||
+        keyCode == OVKeyCode::Right || keyCode == OVKeyCode::Up ||
+        keyCode == OVKeyCode::Down || keyCode == OVKeyCode::Home ||
+        keyCode == OVKeyCode::End || keyCode == OVKeyCode::PageUp ||
+        keyCode == OVKeyCode::PageDown || keyCode == OVKeyCode::Esc)
+      m_committedOpenings.clear();
+  }
+  bool handled = handleKeyUntracked(key, readingText, composingText,
+                                    candidateService, loaderService);
+  trackCommittedBrackets(composingText);
+  return handled;
+}
+
+void OVIMSmartMandarinContext::trackCommittedBrackets(
+    OVTextBuffer* composingText) {
+  string committed = composingText->composedCommittedText();
+  if (committed.empty()) return;
+  vector<string> characters = OVUTF8Helper::SplitStringByCodePoint(committed);
+  for (size_t i = 0; i < characters.size(); i++)
+    OVIMSmartMandarinTrackBracket(characters[i], m_committedOpenings);
+  if (m_committedOpenings.size() > kMaxCommittedOpenings)
+    m_committedOpenings.erase(
+        m_committedOpenings.begin(),
+        m_committedOpenings.end() - kMaxCommittedOpenings);
+}
+
+// The punctuation just typed at block closes the innermost bracket still
+// open that one of its candidates closes: those composing before it, on top
+// of those committed earlier. ] after 【標題 shows 】; 「他說『你好 then ] and
+// ] show 』 then 」. Not learned, so ] still starts with 」 next time; with
+// nothing open it shows what it always did.
+void OVIMSmartMandarinContext::pairClosingBracket(size_t block) {
+  if (!m_module->m_cfgAutoPairBrackets) return;
+  vector<string> candidates = m_manjusri.blockCandidates(block);
+  if (candidates.size() < 2) return;
+
+  vector<string> openings = m_committedOpenings;
+  vector<string> composed =
+      OVUTF8Helper::SplitStringByCodePoint(m_manjusri.composedString());
+  size_t before = min(m_manjusri.characterOffsetForCursor(block), composed.size());
+  for (size_t i = 0; i < before; i++)
+    OVIMSmartMandarinTrackBracket(composed[i], openings);
+
+  for (size_t at = openings.size(); at-- > 0;) {
+    string closing = OVIMSmartMandarinClosingBracket(openings[at]);
+    if (find(candidates.begin(), candidates.end(), closing) == candidates.end())
+      continue;
+    if (closing != candidates[0]) m_manjusri.overrideBlockText(block, closing);
+    return;
+  }
+}
+
+bool OVIMSmartMandarinContext::handleKeyUntracked(
+    OVKey* key, OVTextBuffer* readingText, OVTextBuffer* composingText,
+    OVCandidateService* candidateService, OVLoaderService* loaderService) {
   OVIMSmartMandarinStringFilter filter(
       m_module->m_cfgUseCharactersSupportedByEncoding,
       loaderService->encodingService());
@@ -403,6 +1360,12 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
         << (key->isCombinedFunctionKey() ? ", combied" : "") << endl;
   }
 
+  bool plainTab = key->keyCode() == OVKeyCode::Tab && !key->isShiftPressed() &&
+                  !key->isCtrlPressed() && !key->isOptPressed() &&
+                  !key->isCommandPressed();
+  if (m_tabCycleCount && !plainTab)
+    finishTabCycle(readingText, composingText, candidateService, loaderService);
+
   // if it's non-printable key and the composing text is empty, we return the
   // event
   if (!key->receivedString().size() && readingText->isEmpty() &&
@@ -461,6 +1424,9 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
   //  CTRL-0/CTRL-1" << endl;
   // }
 
+  if (handleOptionDigitKey(key, readingText, composingText, loaderService))
+    return true;
+
   // filter out combined function keys
   if (key->isCombinedFunctionKey() && !(ctrlOptX || ctrl0or1 || ctrlX)) {
     if (readingText->isEmpty() && composingText->isEmpty())
@@ -482,6 +1448,11 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
       readingText->clear();
       readingText->updateDisplay();
     }
+  }
+
+  if (handleMixedAlphanumericKey(key, readingText, composingText,
+                                 loaderService)) {
+    return true;
   }
 
   unsigned int keyCode = 0;
@@ -584,7 +1555,7 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
 
       composingText->clear();
       composingText->setText(m_manjusri.composedString());
-      composingText->setCursorPosition(m_cursor - m_manjusri.cursorLeftBound());
+      composingText->setCursorPosition(m_manjusri.characterOffsetForCursor(m_cursor));
 
       if (!(to - from)) {
         m_markMode = false;
@@ -638,8 +1609,8 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
         m_markMode = false;
         composingText->clear();
         composingText->setText(m_manjusri.composedString());
-        composingText->setCursorPosition(m_cursor -
-                                         m_manjusri.cursorLeftBound());
+        composingText->setCursorPosition(
+            m_manjusri.characterOffsetForCursor(m_cursor));
         composingText->updateDisplay();
         return true;
       }
@@ -719,13 +1690,53 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
         break;
 
       case OVKeyCode::Tab:
+        // Shift+Tab is the app's (phrase completions cycle with it first).
         if (key->isShiftPressed()) return false;
-        if (!m_BPMFReading.isEmpty()) {
+        if (!m_BPMFReading.isEmpty() && plainTab) {
+          // A reading still being typed (ai as ㄇㄛ) is finished as Space
+          // finishes it, then cycles like any last block. One that is no
+          // word (go as ㄕㄟ) becomes its keys, kept in the composing text.
+          // Digits (2026, or 8 as ㄚ after 淡淡 typed with digits) stay
+          // digits, and the whole run is offered as one number, then in
+          // Chinese numerals.
+          if (mixedAlphanumericActive() && m_mixedASCIIBuffer.size() &&
+              m_mixedASCIIBuffer.find_first_not_of("0123456789") ==
+                  string::npos &&
+              m_cursor == m_manjusri.cursorRightBound() &&
+              (m_mixedASCIIMode ||
+               m_manjusri.lastBlockDigits(currentKeyboardLayout()).size())) {
+            flushMixedASCII(false, &filter);
+            finishMixedEdit(readingText, composingText, false, loaderService);
+            return cycleWithTabOrOpenWindow(readingText, composingText,
+                                            candidateService, loaderService);
+          }
+          if (mixedAlphanumericActive() && m_mixedASCIIBuffer.size() &&
+              !mixedReadingIsComposable(&filter)) {
+            flushMixedASCII(false, &filter);
+            finishMixedEdit(readingText, composingText, false, loaderService);
+            return true;
+          }
+          OVKey space = loaderService->makeOVKey(OVKeyCode::Space);
+          handleKey(&space, readingText, composingText, candidateService,
+                    loaderService);
+          if (m_BPMFReading.isEmpty() &&
+              composingText->composedCommittedText().empty() &&
+              !m_manjusri.composedString().empty() &&
+              m_cursor == m_manjusri.cursorRightBound())
+            return cycleWithTabOrOpenWindow(readingText, composingText,
+                                            candidateService, loaderService);
+          return true;
+        } else if (!m_BPMFReading.isEmpty()) {
           loaderService->beep();
         } else {
           if (composingText->isEmpty()) return false;
 
-          if (!m_manjusri.toggleForcedBreakAt(m_cursor, &filter)) {
+          // At the end, the last block's Tab entries, then the candidate
+          // window; inside, a break.
+          if (plainTab && m_cursor == m_manjusri.cursorRightBound()) {
+            return cycleWithTabOrOpenWindow(readingText, composingText,
+                                            candidateService, loaderService);
+          } else if (!m_manjusri.toggleForcedBreakAt(m_cursor, &filter)) {
             loaderService->beep();
           }
         }
@@ -759,7 +1770,33 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
 
             vector<string> candidates = m_manjusri.collectCandidates(
                 candidateCursor,
-                m_module->m_cfgCandidateCursorAtEndOfTargetBlock);
+                m_module->m_cfgCandidateCursorAtEndOfTargetBlock,
+                m_module->m_cfgShowEmojiCandidates ? &m_module->m_emojiTable
+                                                   : 0,
+                mixedAlphanumericActive() ? currentKeyboardLayout() : 0,
+                m_module->m_cfgShowRareCharacters ? &m_module->m_rareReadingTable
+                                                  : 0);
+
+            // Characters the parts right before the cursor make (水水水 to
+            // 淼) lead the list, longest run of parts first.
+            vector<string> composed;
+            m_compositionLengths.clear();
+            for (size_t parts = 4; parts >= 2; parts--) {
+              string key = m_manjusri.charactersBeforeCursor(m_cursor, parts);
+              CandidateTable::const_iterator found =
+                  m_module->m_compositionTable.find(key);
+              if (key.empty() || found == m_module->m_compositionTable.end())
+                continue;
+              for (vector<string>::const_iterator c = found->second.begin();
+                   c != found->second.end(); ++c) {
+                if (find(composed.begin(), composed.end(), *c) != composed.end())
+                  continue;
+                composed.push_back(*c);
+                m_compositionLengths.push_back(parts);
+              }
+            }
+            candidates.insert(candidates.begin(), composed.begin(),
+                              composed.end());
 
             if (candidates.size() < 2) {
               loaderService->beep();
@@ -768,6 +1805,8 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
                   candidateService->useOneDimensionalCandidatePanel();
               OVCandidateList* candidateList = panel->candidateList();
               candidateList->setCandidates(candidates);
+              panel->setAccessoryCount(m_manjusri.accessoryCandidateCount());
+              panel->setAccessoriesHidden(!m_module->m_cfgShowAccessoryRow);
               OVKeyVector nextPageKeys = panel->defaultNextPageKeys();
               OVKeyVector previousPageKeys = panel->defaultPreviousPageKeys();
               nextPageKeys.push_back(
@@ -794,8 +1833,8 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
                   panel->setCandidateKeys("asdfjkl;", loaderService);
                   panel->setCandidatesPerPage(8);
                 } else {
-                  panel->setCandidateKeys("12345678", loaderService);
-                  panel->setCandidatesPerPage(8);
+                  panel->setCandidateKeys("123456789", loaderService);
+                  panel->setCandidatesPerPage(9);
                 }
               }
 
@@ -1009,6 +2048,10 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
             } else {
               if (m_manjusri.insertAt(m_cursor, punctuation, &filter)) {
                 m_cursor++;
+                if (prefix == "_punctuation_") {
+                  m_manjusri.update();
+                  pairClosingBracket(m_cursor - 1);
+                }
 
                 UnigramVector univec =
                     m_module->m_LM->findUnigrams(punctuation, true, &filter);
@@ -1105,54 +2148,7 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
 
   // loaderService->logger(OVIMMANDARIN_IDENTIFIER) << "Cursor bound: " <<
   // m_manjusri.cursorRightBound() << endl;
-  if (m_BPMFReading.isEmpty() &&
-      m_manjusri.cursorRightBound() >
-          (m_module->m_cfgComposingTextBufferSize + 1) /* 31 */) {
-    // loaderService->logger(OVIMMANDARIN_IDENTIFIER) << "popping" << endl;
-
-    string popped;
-    string nextComposed;
-    bool continuePop;
-
-    // we need to pop up the half-width spaces that come after the popped-up
-    // chars, otherwise some Windows app (e.g. Outlook Express) will act with
-    // quirks (e.g. repeated commit of present composing buffer)
-    do {
-      continuePop = false;
-#if CHIAKEY_TYPING_LOGS
-      const SentenceWords before = m_manjusri.onScreenWords();
-#endif
-      pair<bool, string> shifted = m_manjusri.shift();
-      if (!shifted.first) break;
-      popped += shifted.second;
-#if CHIAKEY_TYPING_LOGS
-      if (before.size()) {
-        SentenceWord head = before[0];
-        head.text = shifted.second;
-        m_sentenceLogTracker.shifted(head);
-      }
-#endif
-      if (m_cursor != m_manjusri.cursorLeftBound()) {
-        const size_t shiftedLength =
-            OVUTF8Helper::SplitStringByCodePoint(shifted.second).size();
-        const size_t cursorOffset = m_cursor - m_manjusri.cursorLeftBound();
-        m_cursor = shiftedLength >= cursorOffset ? m_manjusri.cursorLeftBound()
-                                                 : m_cursor - shiftedLength;
-      }
-      m_manjusri.update();
-      m_manjusri.logStats(loaderService);
-
-      nextComposed = m_manjusri.composedString();
-      if (nextComposed.size()) {
-        if (nextComposed[0] == ' ') {
-          continuePop = true;
-        }
-      }
-    } while (continuePop);
-
-    composingText->setText(popped);
-    composingText->commitAsTextSegment();
-  }
+  popOverflowingComposition(composingText, loaderService);
 
   vector<pair<size_t, size_t> > wordsegs = m_manjusri.wordSegments();
   // for (vector<pair<size_t, size_t> >::iterator vpiter = wordsegs.begin() ;
@@ -1162,7 +2158,7 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
   // }
 
   composingText->setText(m_manjusri.composedString());
-  composingText->setCursorPosition(m_cursor - m_manjusri.cursorLeftBound());
+  composingText->setCursorPosition(m_manjusri.characterOffsetForCursor(m_cursor));
   composingText->setWordSegments(wordsegs);
   composingText->updateDisplay();
 
@@ -1185,6 +2181,25 @@ void OVIMSmartMandarinContext::candidateCanceled(
     m_completions.clear();
     m_completionShiftCyclePending = false;
   }
+  // Puts back the candidate a hidden accessory stood in for.
+  refreshComposingText(composingText);
+}
+
+void OVIMSmartMandarinContext::candidateAccessoryHighlighted(
+    OVCandidateService* candidateService, size_t index,
+    OVTextBuffer* readingText, OVTextBuffer* composingText,
+    OVLoaderService* loaderService) {
+  if (index == string::npos || index < m_compositionLengths.size()) {
+    refreshComposingText(composingText);
+    return;
+  }
+  size_t end;
+  string text = m_manjusri.composedStringWithCandidate(
+      index - m_compositionLengths.size(), &end);
+  composingText->setText(text);
+  composingText->setCursorPosition(end);
+  composingText->setWordSegments(vector<pair<size_t, size_t> >());
+  composingText->updateDisplay();
 }
 
 bool OVIMSmartMandarinContext::candidateSelected(
@@ -1231,14 +2246,49 @@ bool OVIMSmartMandarinContext::candidateSelected(
                               m_cursor - m_manjusri.cursorLeftBound(), index,
                               text);
 #endif
-  size_t newCursorPosition =
-      m_manjusri.chooseCandidate(index, true, !loaderService->secureInputMode());
-  composingText->setText(m_manjusri.composedString());
+  OVIMSmartMandarinStringFilter filter(
+      m_module->m_cfgUseCharactersSupportedByEncoding,
+      loaderService->encodingService());
+  if (index < m_compositionLengths.size()) {
+    // A composed character replaces the parts it was made from.
+    for (size_t i = 0; i < m_compositionLengths[index]; i++) {
+      m_manjusri.backspaceAt(m_cursor, &filter);
+      m_cursor--;
+    }
+    if (m_manjusri.insertAt(m_cursor, "_passthru_" + text + " ", &filter))
+      m_cursor++;
+    m_manjusri.update();
+  } else if (index - m_compositionLengths.size() ==
+             m_manjusri.keysCandidateIndex()) {
+    // The keys replace the syllable they typed, one passthru per letter like
+    // any English run, so the cursor stays in step with the text.
+    size_t block = m_manjusri.keysCandidateBlock();
+    string keys = m_manjusri.keysCandidate();
+    m_manjusri.deleteAt(block, &filter);
+    size_t inserted = 0;
+    for (size_t i = 0; i < keys.size(); i++)
+      if (m_manjusri.insertAt(block + inserted,
+                              string("_passthru_") + keys[i] + " ", &filter))
+        inserted++;
+    // Like any pick: New Phonetic style moves past it, the other keeps place.
+    if (!m_module->m_cfgCandidateCursorAtEndOfTargetBlock)
+      m_cursor = block + inserted;
+    else if (m_cursor > block)
+      m_cursor = m_cursor - 1 + inserted;
+    m_manjusri.update();
+  } else {
+    size_t newCursorPosition = m_manjusri.chooseCandidate(
+        index - m_compositionLengths.size(), true,
+        !loaderService->secureInputMode());
 
-  // if it's New Phonetic style, we move the cursor
-  if (!m_module->m_cfgCandidateCursorAtEndOfTargetBlock) {
-    m_cursor = newCursorPosition;
+    // if it's New Phonetic style, we move the cursor
+    if (!m_module->m_cfgCandidateCursorAtEndOfTargetBlock) {
+      m_cursor = newCursorPosition;
+    }
   }
+  m_compositionLengths.clear();
+  m_manjusri.forgetKeysCandidate();
+  composingText->setText(m_manjusri.composedString());
 
   if (m_cursor < m_manjusri.cursorLeftBound())
     m_cursor = m_manjusri.cursorLeftBound();
@@ -1246,7 +2296,7 @@ bool OVIMSmartMandarinContext::candidateSelected(
   if (m_cursor > m_manjusri.cursorRightBound())
     m_cursor = m_manjusri.cursorRightBound();
 
-  composingText->setCursorPosition(m_cursor - m_manjusri.cursorLeftBound());
+  composingText->setCursorPosition(m_manjusri.characterOffsetForCursor(m_cursor));
   vector<pair<size_t, size_t> > wordsegs = m_manjusri.wordSegments();
   composingText->setWordSegments(wordsegs);
 
@@ -1260,7 +2310,22 @@ bool OVIMSmartMandarinContext::candidateNonPanelKeyReceived(
     OVCandidateService* candidateService, const OVKey* key,
     OVTextBuffer* readingText, OVTextBuffer* composingText,
     OVLoaderService* loaderService) {
-  if (m_completions.empty()) return false;
+  if (m_completions.empty()) {
+    // Backspace or Delete while choosing closes the candidate window and edits
+    // the composing text as if the window had not been there, so a typo can be
+    // erased without first dismissing the window with Esc.
+    if (key->keyCode() == OVKeyCode::Backspace ||
+        key->keyCode() == OVKeyCode::Delete) {
+      OVOneDimensionalCandidatePanel* panel =
+          candidateService->useOneDimensionalCandidatePanel();
+      panel->cancelEventHandler();
+      panel->hide();
+      panel->updateDisplay();
+      return handleKey(const_cast<OVKey*>(key), readingText, composingText,
+                       candidateService, loaderService);
+    }
+    return false;
+  }
   OVOneDimensionalCandidatePanel* panel =
       candidateService->useHorizontalCandidatePanel();
   if ((key->keyCode() == OVKeyCode::LeftShift ||
@@ -1333,6 +2398,14 @@ OVIMSmartMandarin::OVIMSmartMandarin()
       //    , m_BPMFDB(0)
       ,
       m_cfgCandidateCursorAtEndOfTargetBlock(false),
+      m_cfgMixedAlphanumericalEnabled(false),
+      m_cfgShowEmojiCandidates(false),
+      m_cfgShowRareCharacters(false),
+      m_cfgShowAccessoryRow(true),
+      m_cfgTabCycleShowsReading(false),
+      m_cfgOptionKeyTypesDigits(true),
+      m_cfgAutoPairBrackets(true),
+      m_rareReadingsLoaded(false),
       m_cfgComposingTextBufferSize(20)
 #ifndef WIN32
       ,
@@ -1394,6 +2467,22 @@ const string OVIMSmartMandarin::localizedName(const string& locale) {
 
 bool OVIMSmartMandarin::initialize(OVPathInfo* pathInfo,
                                    OVLoaderService* loaderService) {
+  string dataTables =
+      OVPathHelper::PathCat(pathInfo->resourcePath, "DataTables");
+  m_dataTablesPath = dataTables;
+  OVIMSmartMandarinLoadCandidateTable(
+      OVPathHelper::PathCat(dataTables, "emoji-zh-hant.txt"), m_emojiTable);
+  OVIMSmartMandarinLoadCandidateTable(
+      OVPathHelper::PathCat(dataTables, "han-compositions.txt"),
+      m_compositionTable);
+  m_englishWords.clear();
+  OVIMSmartMandarinLoadEnglishWords(
+      OVPathHelper::PathCat(dataTables, "english-words.txt"), 100,
+      m_englishWords);
+  OVIMSmartMandarinLoadEnglishWords(
+      OVPathHelper::PathCat(dataTables, "english-words-supplement.txt"), 0,
+      m_englishWords);
+
   OVSQLiteDatabaseService* dbService = dynamic_cast<OVSQLiteDatabaseService*>(
       loaderService->SQLiteDatabaseService());
   if (!dbService) {
@@ -1820,6 +2909,36 @@ void OVIMSmartMandarin::loadConfig(OVKeyValueMap* moduleConfig,
                            moduleConfig->isKeyTrue("TypingSentenceLog");
   if (!m_cfgTypingSentenceLog) m_sentenceRecords.clear();
 #endif
+  if (moduleConfig->hasKey("ShowEmojiCandidates")) {
+    m_cfgShowEmojiCandidates = moduleConfig->isKeyTrue("ShowEmojiCandidates");
+  } else {
+    m_cfgShowEmojiCandidates = false;
+  }
+
+  m_cfgShowRareCharacters = moduleConfig->hasKey("ShowRareCharacters") &&
+                            moduleConfig->isKeyTrue("ShowRareCharacters");
+  m_cfgShowAccessoryRow = !moduleConfig->hasKey("ShowAccessoryRow") ||
+                          moduleConfig->isKeyTrue("ShowAccessoryRow");
+  m_cfgTabCycleShowsReading = moduleConfig->hasKey("TabCycleShowsReading") &&
+                              moduleConfig->isKeyTrue("TabCycleShowsReading");
+  m_cfgOptionKeyTypesDigits = !moduleConfig->hasKey("OptionKeyTypesDigits") ||
+                              moduleConfig->isKeyTrue("OptionKeyTypesDigits");
+  m_cfgAutoPairBrackets = !moduleConfig->hasKey("AutoPairBrackets") ||
+                          moduleConfig->isKeyTrue("AutoPairBrackets");
+  // About 100 KB, so it is read only once someone wants it.
+  if (m_cfgShowRareCharacters && !m_rareReadingsLoaded) {
+    OVIMSmartMandarinLoadRareReadings(
+        OVPathHelper::PathCat(m_dataTablesPath, "rare-readings.txt"),
+        m_rareReadingTable);
+    m_rareReadingsLoaded = true;
+  }
+
+  if (moduleConfig->hasKey("MixedAlphanumericalEnabled")) {
+    m_cfgMixedAlphanumericalEnabled =
+        moduleConfig->isKeyTrue("MixedAlphanumericalEnabled");
+  } else {
+    m_cfgMixedAlphanumericalEnabled = false;
+  }
 
   if (m_cfgUseCharactersSupportedByEncoding.length())
     if (!loaderService->encodingService()->isEncodingSupported(
@@ -1856,6 +2975,17 @@ void OVIMSmartMandarin::saveConfig(OVKeyValueMap* moduleConfig,
   moduleConfig->setKeyBoolValue("TypingRepairLog", m_cfgTypingRepairLog);
   moduleConfig->setKeyBoolValue("TypingSentenceLog", m_cfgTypingSentenceLog);
 #endif
+  moduleConfig->setKeyBoolValue("MixedAlphanumericalEnabled",
+                                m_cfgMixedAlphanumericalEnabled);
+  moduleConfig->setKeyBoolValue("ShowEmojiCandidates",
+                                m_cfgShowEmojiCandidates);
+  moduleConfig->setKeyBoolValue("ShowRareCharacters", m_cfgShowRareCharacters);
+  moduleConfig->setKeyBoolValue("ShowAccessoryRow", m_cfgShowAccessoryRow);
+  moduleConfig->setKeyBoolValue("TabCycleShowsReading",
+                                m_cfgTabCycleShowsReading);
+  moduleConfig->setKeyBoolValue("OptionKeyTypesDigits",
+                                m_cfgOptionKeyTypesDigits);
+  moduleConfig->setKeyBoolValue("AutoPairBrackets", m_cfgAutoPairBrackets);
 
   moduleConfig->setKeyIntValue("ComposingTextBufferSize",
                                (int)m_cfgComposingTextBufferSize);

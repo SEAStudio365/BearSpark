@@ -71,6 +71,18 @@ struct EngineConfig {
   bool backtickPunctuationPrefix = false;
   // picks stop teaching Smart Mandarin; what it already learned still applies
   bool learningPaused = false;
+  bool mixedAlphanumericalEnabled = false;
+  bool showEmojiCandidates = false;
+  bool showRareCharacters = false;
+  // Off, the keys and the reading are left out of the candidate window; Tab
+  // still reaches the keys (and the reading, with tabCycleShowsReading).
+  bool showAccessoryRow = true;
+  // On, Tab shows the block's reading before its other candidates.
+  bool tabCycleShowsReading = false;
+  // On, Option with a top-row digit types the digit (Shift: its symbol).
+  bool optionKeyTypesDigits = true;
+  // On, a closing bracket key closes the bracket still open (【 then ] is 】).
+  bool autoPairBrackets = true;
   std::size_t composingTextBufferSize = 20;
 };
 
@@ -98,6 +110,10 @@ struct CandidateState {
   bool expanded = false;
   std::size_t expandedFirstPage = 0;
   std::size_t expandedPageCount = 0;
+  // the last accessoryCount candidates sit apart from the pages (the keys
+  // typed, the reading); accessoryHighlight is the one Tab reached, or npos
+  std::size_t accessoryCount = 0;
+  std::size_t accessoryHighlight = static_cast<std::size_t>(-1);
 };
 
 struct EngineState {
