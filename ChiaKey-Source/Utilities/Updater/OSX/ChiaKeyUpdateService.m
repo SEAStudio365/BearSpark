@@ -15,18 +15,19 @@ NSString *const ChiaKeyUpdateSharedDefaultsSuiteName = @"com.seastudio.bearspark
 NSString *const ChiaKeyIncludeBetaReleasesDefaultsKey =
     @"ChiaKeyApplicationIncludeBetaReleases";
 
-// The per-platform feed, as Windows reads; the root appcast.json is kept only
-// for Mac clients already shipped, and the CDN holds it for an hour.
-static NSString *const ChiaKeyUpdateManifestURL =
-    @"https://cdn.chiaki.ch/chiakey/updates/macos/appcast.json";
+// Updates come from the signed, notarized .pkg attached to each GitHub release
+// of SEAStudio365/BearSpark. BearSpark has no CDN feed: with no manifest URL
+// the check goes straight to the GitHub API, and release notes are only taken
+// from the release's own assets.
+static NSString *const ChiaKeyUpdateManifestURL = nil;
 static NSString *const ChiaKeyApplicationReleasesURL =
-    @"https://api.github.com/repos/chiakich/ChiaKey/releases";
+    @"https://api.github.com/repos/SEAStudio365/BearSpark/releases";
 static NSString *const ChiaKeyReleaseNotesCDNPrefix =
-    @"https://cdn.chiaki.ch/chiakey/updates/macos/releases/";
+    @"https://github.com/SEAStudio365/BearSpark/releases/download/";
 static NSString *const ChiaKeyReleaseDownloadPrefix =
-    @"https://github.com/chiakich/ChiaKey/releases/download/";
+    @"https://github.com/SEAStudio365/BearSpark/releases/download/";
 static NSString *const ChiaKeyReleasePagePrefix =
-    @"https://github.com/chiakich/ChiaKey/releases/tag/";
+    @"https://github.com/SEAStudio365/BearSpark/releases/tag/";
 static NSString *const ChiaKeySkippedApplicationVersionKey =
     @"ChiaKeySkippedApplicationVersion";
 static NSString *const ChiaKeyIMEBundleIdentifierString =
@@ -383,17 +384,6 @@ static NSComparisonResult CKCompareIdentifier(NSString *lhs, NSString *rhs) {
   return NSOrderedSame;
 }
 
-- (BOOL)release:(ChiaKeyUpdateRelease *)release
-    hasSettledForDays:(NSInteger)days {
-  NSDate *publishedAt = [release publishedAt];
-  // No usable timestamp means we cannot prove the soak period elapsed, so
-  // treat it as too new rather than waving it through.
-  if (!publishedAt) return NO;
-
-  return [[NSDate date] timeIntervalSinceDate:publishedAt] >=
-         (NSTimeInterval)days * 24.0 * 60.0 * 60.0;
-}
-
 #pragma mark Release lookup
 
 - (NSError *)_errorWithDescription:(NSString *)description
@@ -426,7 +416,7 @@ static NSComparisonResult CKCompareIdentifier(NSString *lhs, NSString *rhs) {
       continue;
 
     if (!fallbackAsset) fallbackAsset = asset;
-    if ([[name lowercaseString] hasPrefix:@"chiakey-"]) return asset;
+    if ([[name lowercaseString] hasPrefix:@"bearspark-"]) return asset;
   }
 
   return fallbackAsset;
@@ -586,11 +576,15 @@ static NSComparisonResult CKCompareIdentifier(NSString *lhs, NSString *rhs) {
 - (void)_fetchManifestReleaseIncludingBeta:(BOOL)includeBeta
                                 completion:(void (^)(ChiaKeyUpdateRelease *,
                                                      NSError *))completion {
+  if (![ChiaKeyUpdateManifestURL length]) {
+    completion(nil, nil);
+    return;
+  }
   NSMutableURLRequest *request = [NSMutableURLRequest
       requestWithURL:[NSURL URLWithString:ChiaKeyUpdateManifestURL]
          cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
      timeoutInterval:15.0];
-  [request setValue:@"ChiaKey Updater" forHTTPHeaderField:@"User-Agent"];
+  [request setValue:@"BearSpark Updater" forHTTPHeaderField:@"User-Agent"];
 
   NSURLSessionDataTask *task = [[NSURLSession sharedSession]
       dataTaskWithRequest:request
@@ -626,6 +620,19 @@ static NSComparisonResult CKCompareIdentifier(NSString *lhs, NSString *rhs) {
 - (void)fetchLatestReleaseIncludingBeta:(BOOL)includeBeta
                              completion:(void (^)(ChiaKeyUpdateRelease *,
                                                   NSError *))completion {
+  // A dev build (BearSparkDev.app and its helpers) is not what a release
+  // replaces: installing one puts the release beside it as a second copy.
+  if ([[[NSBundle mainBundle] bundleIdentifier]
+          hasPrefix:[ChiaKeyIMEBundleIdentifierString
+                        stringByAppendingString:@"Dev"]]) {
+    if (completion)
+      completion(nil, [self _errorWithDescription:
+                                NSLocalizedString(@"Development builds don't "
+                                                  @"get app updates.",
+                                                  nil)
+                                             code:-2]);
+    return;
+  }
   [self _fetchManifestReleaseIncludingBeta:includeBeta
                                 completion:^(ChiaKeyUpdateRelease *release,
                                              NSError *error) {
@@ -644,7 +651,7 @@ static NSComparisonResult CKCompareIdentifier(NSString *lhs, NSString *rhs) {
       requestWithURL:[NSURL URLWithString:ChiaKeyApplicationReleasesURL]
          cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
      timeoutInterval:20.0];
-  [request setValue:@"ChiaKey Updater" forHTTPHeaderField:@"User-Agent"];
+  [request setValue:@"BearSpark Updater" forHTTPHeaderField:@"User-Agent"];
   [request setValue:@"application/vnd.github+json"
       forHTTPHeaderField:@"Accept"];
 
@@ -754,7 +761,7 @@ static NSComparisonResult CKCompareIdentifier(NSString *lhs, NSString *rhs) {
   [configuration setTimeoutIntervalForRequest:5.0];
   [configuration setTimeoutIntervalForResource:5.0];
   [configuration setHTTPAdditionalHeaders:
-                     [NSDictionary dictionaryWithObject:@"ChiaKey Updater"
+                     [NSDictionary dictionaryWithObject:@"BearSpark Updater"
                                                  forKey:@"User-Agent"]];
   ChiaKeyReleaseNotesLoader *loader =
       [[[ChiaKeyReleaseNotesLoader alloc] initWithCompletion:completion]
@@ -946,7 +953,7 @@ static NSString *CKUpdateDownloadDirectory(void) {
 - (NSString *)_safePackageFileNameForRelease:(ChiaKeyUpdateRelease *)release {
   NSString *fileName = [[release packageName] length]
                            ? [release packageName]
-                           : [NSString stringWithFormat:@"ChiaKey-%@.pkg",
+                           : [NSString stringWithFormat:@"BearSpark-%@.pkg",
                                                         [release tag]];
   NSCharacterSet *unsafeCharacters =
       [NSCharacterSet characterSetWithCharactersInString:@"/:"];

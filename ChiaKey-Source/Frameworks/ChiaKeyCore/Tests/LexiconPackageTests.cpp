@@ -2001,10 +2001,10 @@ static void TestDownloadConditional(const fs::path& base) {
 #else
   const string platform = "other";
 #endif
-  CHECK(UserAgent("2027.1.2", 2) == "ChiaKey/2027.1.2 (" + platform + "; f2)");
-  CHECK(UserAgent("1.0\r\nX-Id: 7", 2) == "ChiaKey/1.0X-Id7 (" + platform +
-                                              "; f2)");
-  CHECK(UserAgent("", 3) == "ChiaKey/unknown (" + platform + "; f3)");
+  CHECK(UserAgent("2027.1.2", 2) == "BearSpark/2027.1.2 (" + platform + "; f2)");
+  CHECK(UserAgent("1.0\r\nX-Id: 7", 2) == "BearSpark/1.0X-Id7 (" + platform +
+                                                "; f2)");
+  CHECK(UserAgent("", 3) == "BearSpark/unknown (" + platform + "; f3)");
 }
 
 // A build that also reads a format nobody publishes yet keeps updating the

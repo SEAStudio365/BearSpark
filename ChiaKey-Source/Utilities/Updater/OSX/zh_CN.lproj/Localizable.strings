@@ -16,3 +16,4 @@
 "View release notes" = "查看更新说明";
 "What's New" = "更新内容";
 "You are using %@. Updating restarts the input method, so finish what you are typing first." = "您当前使用的是 %@。更新会重启输入法，请先完成正在输入的内容。";
+"Development builds don't get app updates." = "这是开发版，不提供程序更新。请使用正式版熊熊注音获取更新。";

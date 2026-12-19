@@ -52,7 +52,7 @@ static NSString *const ChiaKeyApplicationAutoUpdateEnabledPreferenceKey =
       NSApplicationSupportDirectory, NSUserDomainMask, YES);
   NSString *basePath =
       ([paths count] > 0) ? [paths objectAtIndex:0] : NSTemporaryDirectory();
-  return [basePath stringByAppendingPathComponent:@"ChiaKey/LexiconV2"];
+  return [basePath stringByAppendingPathComponent:@"BearSpark/LexiconV2"];
 }
 
 - (NSString *)_runningDatabaseVersion {
@@ -433,6 +433,27 @@ static NSString *const ChiaKeyApplicationAutoUpdateEnabledPreferenceKey =
   }
 
   [self _setApplicationBusy:NO];
+
+  // GitHub answered but listed no release newer than nothing, which is what
+  // a repository with no published release looks like: nothing to install.
+  if (![latestTag length] && !error) {
+    [self _setAvailableRelease:nil];
+    if (showAlerts) {
+      [self _showAlertWithTitle:LFLSTR(@"You are now using the newest version.")
+                        message:LFLSTR(@"You need not to update your software")];
+    }
+    [self _getVersionInfo];
+    return;
+  }
+
+  // Updates switched off (a dev build): not a network problem, so say why.
+  if (![latestTag length] && [error code] < 0) {
+    [self _setAvailableRelease:nil];
+    if (showAlerts)
+      [self _showAlertWithTitle:[error localizedDescription] message:nil];
+    [self _getVersionInfo];
+    return;
+  }
 
   if (![latestTag length]) {
     [self _setAvailableRelease:nil];

@@ -6,8 +6,6 @@
 
 #import "ChiaKeyUpdateService.h"
 
-static const NSInteger kCKUpdateSoakPeriodDays = 3;
-
 // A window that covers an entire display, menu bar included, means the user is
 // in full screen or presenting. Interrupting that with a modal update prompt
 // is worse than waiting for the next check.
@@ -429,7 +427,13 @@ static void CKPinSize(NSView *view, CGFloat width, CGFloat height) {
                                  completion:^(ChiaKeyUpdateRelease *release,
                                               NSError *error) {
     dispatch_async(dispatch_get_main_queue(), ^{
-      if (error || !release) {
+      // No release at all (none published yet) is nothing newer, handled as
+      // being up to date is below: by quitting.
+      if (!error && !release) {
+        [self _quit];
+        return;
+      }
+      if (error) {
         // An automatic run stays silent: a failed check is not the user's
         // problem, and the next one is at most a day away.
         if (_userRequested) {
@@ -467,10 +471,6 @@ static void CKPinSize(NSView *view, CGFloat width, CGFloat height) {
 
       if (!_userRequested) {
         if ([_service isVersionSkipped:[release tag]]) {
-          [self _quit];
-          return;
-        }
-        if (![_service release:release hasSettledForDays:kCKUpdateSoakPeriodDays]) {
           [self _quit];
           return;
         }

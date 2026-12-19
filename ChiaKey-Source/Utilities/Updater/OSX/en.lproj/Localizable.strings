@@ -16,3 +16,4 @@
 "View release notes" = "View release notes";
 "What's New" = "What's New";
 "You are using %@. Updating restarts the input method, so finish what you are typing first." = "You are using %@. Updating restarts the input method, so finish what you are typing first.";
+"Development builds don't get app updates." = "Development builds don't get app updates. Use the release BearSpark for updates.";

@@ -416,7 +416,7 @@ std::string UserAgent(const std::string& appVersion, int format) {
 #else
   const char* const platform = "other";
 #endif
-  return "ChiaKey/" + version + " (" + platform + "; " + FormatTag(format) +
+  return "BearSpark/" + version + " (" + platform + "; " + FormatTag(format) +
          ")";
 }
 

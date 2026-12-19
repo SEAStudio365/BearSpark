@@ -56,7 +56,7 @@ class HttpFetcher {
   }
 };
 
-// "ChiaKey/<appVersion> (<macOS|Windows>; f<format>)". Nothing that tells one
+// "BearSpark/<appVersion> (<macOS|Windows>; f<format>)". Nothing that tells one
 // machine from another: the CDN's request counts are the only install count.
 std::string UserAgent(const std::string& appVersion, int format);
 
