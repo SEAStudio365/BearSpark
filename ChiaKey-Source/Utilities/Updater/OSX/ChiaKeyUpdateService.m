@@ -19,7 +19,7 @@ NSString *const ChiaKeyIncludeBetaReleasesDefaultsKey =
 // of SEAStudio365/BearSpark. BearSpark has no CDN feed: with no manifest URL
 // the check goes straight to the GitHub API, and release notes are only taken
 // from the release's own assets.
-static NSString *const ChiaKeyUpdateManifestURL = nil;
+static NSString *const ChiaKeyUpdateManifestURL = @"";
 static NSString *const ChiaKeyApplicationReleasesURL =
     @"https://api.github.com/repos/SEAStudio365/BearSpark/releases";
 static NSString *const ChiaKeyReleaseNotesCDNPrefix =
