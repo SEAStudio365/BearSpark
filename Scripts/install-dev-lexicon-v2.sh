@@ -5,7 +5,7 @@
 # Usage: Scripts/install-dev-lexicon-v2.sh PACKAGE_DIR LEXICON_V2_ROOT
 #
 # The root every ChiaKey on this Mac reads, dev and release alike, is
-#   ~/Library/Application Support/ChiaKey/LexiconV2
+#   ~/Library/Application Support/BearSpark/LexiconV2
 # A build that understands V2 uses the package from its next lexicon reload,
 # and an update never replaces a dev package. To go back to the V1 lexicon,
 # move that directory away and reload the input method.

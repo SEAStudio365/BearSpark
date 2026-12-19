@@ -113,7 +113,7 @@ Yahoo! 奇摩輸入法當年為人稱道的選字品質，很大一部分來自�
 表格檔會存放在：
 
 ```
-~/Library/Application Support/ChiaKey/DataTables/Generic/
+~/Library/Application Support/BearSpark/DataTables/Generic/
 ```
 
 也可以直接把 `.cin` 檔放進這個資料夾（檔名請使用英數字），登出再登入即可生效。
@@ -133,8 +133,8 @@ Note:
 
 - `ChiaKey` 是 `Chiaki` 與 `KeyKey` 結合的諧音哏。
 - 目前發佈主線維護 macOS InputMethodKit 與 Windows TSF 版本。
-- macOS bundle id / TIS id 使用 `com.chiakey.inputmethod.ChiaKey`。
-- macOS 使用者資料位於 `~/Library/Application Support/ChiaKey`；Windows 位於 `%APPDATA%\ChiaKey`。
+- macOS bundle id / TIS id 使用 `com.seastudio.inputmethod.BearSpark`。
+- macOS 使用者資料位於 `~/Library/Application Support/BearSpark`；Windows 位於 `%APPDATA%\ChiaKey`。
 - 詞庫由獨立 repo 發佈：v2.0 起為 `ChiaKey-Lexicon-V2`，v1.x 為 `ChiaKey-Lexicon`。
 - `ChiaKeyCore` 提供共用輸入核心，Windows TSF 已接入，獨立 iOS host repo 也可透過此介面整合。
 

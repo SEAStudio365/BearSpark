@@ -6,7 +6,7 @@
 "Preferences..." = "偏好設定…";
 "Report Input Method Issue" = "回報輸入法運作問題";
 "Report Candidate Issue" = "回報選字問題";
-"About ChiaKey" = "關於千秋輸入法";
+"About ChiaKey" = "關於熊熊注音";
 "Current Input Method:" = "目前選用的輸入法：";
 "Enable " = "啓用";
 "Disable " = "停用";
@@ -14,14 +14,14 @@
 "The phrase you want to add is invalid." = "您要加入的詞彙格式不正確！";
 "Add new phrase: " = "加入新詞： ";
 "Confirm Add Phrase" = "確認加入詞彙";
-"Allow ChiaKey to add \"%@\" to your user dictionary?" = "允許千秋輸入法將「%@」加入您的使用者詞庫？";
+"Allow ChiaKey to add \"%@\" to your user dictionary?" = "允許熊熊注音將「%@」加入您的使用者詞庫？";
 "Add Phrase" = "加入詞彙";
 "Cancel" = "取消";
 "Confirm User Phrase Export" = "確認匯出使用者詞庫";
-"Allow ChiaKey to export your user phrase dictionary to this file?\n%@" = "允許千秋輸入法將您的使用者詞庫匯出到這個檔案？\n%@";
+"Allow ChiaKey to export your user phrase dictionary to this file?\n%@" = "允許熊熊注音將您的使用者詞庫匯出到這個檔案？\n%@";
 "Export" = "匯出";
 "Confirm User Phrase Import" = "確認匯入使用者詞庫";
-"Allow ChiaKey to import user phrases from this file?\n%@" = "允許千秋輸入法從這個檔案匯入使用者詞彙？\n%@";
+"Allow ChiaKey to import user phrases from this file?\n%@" = "允許熊熊注音從這個檔案匯入使用者詞彙？\n%@";
 "Import" = "匯入";
 
 "Send" = "送出";
@@ -30,10 +30,10 @@
 "EXAMPLE-LINE" = "你好！";
 
 /* Secure Input left on by loginwindow */
-"ChiaKey" = "千秋輸入法";
-"ChiaKey is unavailable until you log out" = "千秋輸入法要登出後才能使用";
+"ChiaKey" = "熊熊注音";
+"ChiaKey is unavailable until you log out" = "熊熊注音要登出後才能使用";
 "macOS's login window did not turn Secure Input off after you signed in, so the system has disabled every third-party input method. Logging out and back in usually clears this." = "macOS 的登入視窗在你登入後沒有關閉「安全輸入」，系統因此停用了所有第三方輸入法。登出後重新登入通常能解除此異常狀況。";
 "Log Out…" = "登出…";
 "Later" = "稍後";
-"ChiaKey could not start the logout. Choose Log Out from the Apple menu, then log back in." = "千秋輸入法無法啟動登出。請從 Apple 選單選擇「登出」，然後重新登入。";
+"ChiaKey could not start the logout. Choose Log Out from the Apple menu, then log back in." = "熊熊注音無法啟動登出。請從 Apple 選單選擇「登出」，然後重新登入。";
 "%@ is in secure password entry mode, so macOS has locked third-party input methods. Leave the password field on that page to unlock." = "偵測到 %@ 處於密碼輸入安全模式，系統已鎖定第三方輸入法。回到該頁面離開密碼欄位即可解除。";

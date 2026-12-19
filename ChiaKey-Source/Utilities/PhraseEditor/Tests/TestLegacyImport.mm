@@ -61,7 +61,7 @@ static NSString *HomePath(NSString *relative) {
 }
 
 static NSString *UserDataPath(NSString *name) {
-  return [HomePath(@"Library/Application Support/ChiaKey")
+  return [HomePath(@"Library/Application Support/BearSpark")
       stringByAppendingPathComponent:name];
 }
 

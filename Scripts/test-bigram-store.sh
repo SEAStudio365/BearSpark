@@ -44,7 +44,7 @@ build "$MANJUSRI_DIR/Tests/TestLexiconV2.cpp" "$TMP_BASE/TestLexiconV2" \
 "$TMP_BASE/TestLexiconV2" "$TMP_BASE/v2"
 
 # With a lexicon at hand, also convert its bigrams table and read every row back.
-LEXICON="${CHIAKEY_LOCAL_LEXICON_DB:-${HOME}/Library/Application Support/ChiaKey/Lexicons/active/ChiaKeySource.db}"
+LEXICON="${CHIAKEY_LOCAL_LEXICON_DB:-${HOME}/Library/Application Support/BearSpark/Lexicons/active/ChiaKeySource.db}"
 if [[ -f "$LEXICON" ]]; then
   build "$MANJUSRI_DIR/Tools/BigramStoreTool.cpp" "$TMP_BASE/BigramStoreTool" -O2
   "$TMP_BASE/BigramStoreTool" build --lexicon "$LEXICON" --out "$TMP_BASE/lexicon.ckb"

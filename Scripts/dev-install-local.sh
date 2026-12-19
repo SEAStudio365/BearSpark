@@ -12,18 +12,18 @@ UNITTEST_COPYING_FILE="${ROOT_DIR}/ChiaKey-Source/ExternalLibraries/UnitTest++/C
 EXPAT_COPYING_FILE="${ROOT_DIR}/ChiaKey-Source/ExternalLibraries/expat/COPYING"
 ZLIB_README_FILE="${ROOT_DIR}/ChiaKey-Source/ExternalLibraries/zlib/README"
 OPENCC_LICENSE_FILE="${ROOT_DIR}/ChiaKey-Source/ModulePackages/OVOFHanConvert/OpenCC/LICENSE"
-USER_SUPPORT_DIR="${HOME}/Library/Application Support/ChiaKey"
+USER_SUPPORT_DIR="${HOME}/Library/Application Support/BearSpark"
 USER_PREFERENCES_DIR="${HOME}/Library/Preferences"
 SCHEME="Takao-All"
 # Name of the product Xcode builds; also the release bundle name.
-APP_NAME="ChiaKey.app"
-PROCESS_NAME="ChiaKey"
+APP_NAME="BearSpark.app"
+PROCESS_NAME="BearSpark"
 LEGACY_APP_NAME="千秋輸入法.app"
 LEGACY_PROCESS_NAME="千秋輸入法"
 
 # The dev install ships as a distinct input method
-DEV_APP_NAME="ChiaKeyDev.app"
-DEV_BUNDLE_ID="com.chiakey.inputmethod.ChiaKeyDev"
+DEV_APP_NAME="BearSparkDev.app"
+DEV_BUNDLE_ID="com.seastudio.inputmethod.BearSparkDev"
 DEV_CONNECTION_NAME="ChiaKeyDev_1_Connection"
 # Stamped into the sentence log so each row says which engine produced it.
 BUILD_COMMIT="$(git -C "${ROOT_DIR}" rev-parse --short HEAD 2>/dev/null || echo unknown)"
@@ -91,17 +91,17 @@ run_allow_fail() {
 }
 
 reset_user_state() {
-  run_allow_fail /usr/bin/defaults delete com.chiakey.ChiaKey
-  run_allow_fail /usr/bin/defaults delete com.chiakey.inputmethod.ChiaKey
+  run_allow_fail /usr/bin/defaults delete com.seastudio.bearspark.config
+  run_allow_fail /usr/bin/defaults delete com.seastudio.inputmethod.BearSpark
 
   run /bin/rm -rf \
-    "${USER_PREFERENCES_DIR}/com.chiakey.ChiaKey.plist" \
-    "${USER_PREFERENCES_DIR}/com.chiakey.ChiaKey.AssociatedPhrase.plist" \
-    "${USER_PREFERENCES_DIR}/com.chiakey.ChiaKey.Evaluator.plist" \
-    "${USER_PREFERENCES_DIR}/com.chiakey.ChiaKey.Generic-cj-cin.plist" \
-    "${USER_PREFERENCES_DIR}/com.chiakey.ChiaKey.SmartMandarin.plist" \
-    "${USER_PREFERENCES_DIR}/com.chiakey.ChiaKey.TraditionalMandarin.plist" \
-    "${USER_PREFERENCES_DIR}/com.chiakey.inputmethod.ChiaKey.plist"
+    "${USER_PREFERENCES_DIR}/com.seastudio.bearspark.config.plist" \
+    "${USER_PREFERENCES_DIR}/com.seastudio.bearspark.config.AssociatedPhrase.plist" \
+    "${USER_PREFERENCES_DIR}/com.seastudio.bearspark.config.Evaluator.plist" \
+    "${USER_PREFERENCES_DIR}/com.seastudio.bearspark.config.Generic-cj-cin.plist" \
+    "${USER_PREFERENCES_DIR}/com.seastudio.bearspark.config.SmartMandarin.plist" \
+    "${USER_PREFERENCES_DIR}/com.seastudio.bearspark.config.TraditionalMandarin.plist" \
+    "${USER_PREFERENCES_DIR}/com.seastudio.inputmethod.BearSpark.plist"
 
   run /bin/rm -rf \
     "${USER_SUPPORT_DIR}/UserData.db" \
@@ -178,8 +178,8 @@ apply_dev_identity() {
   run /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier ${DEV_BUNDLE_ID}" "${STAGED_PLIST}"
   run /usr/libexec/PlistBuddy -c "Set :TISInputSourceID ${DEV_BUNDLE_ID}" "${STAGED_PLIST}"
   local mode_list=":ComponentInputModeDict:tsInputModeListKey"
-  run /usr/libexec/PlistBuddy -c "Copy ${mode_list}:com.chiakey.inputmethod.ChiaKey.Hant ${mode_list}:${DEV_BUNDLE_ID}.Hant" "${STAGED_PLIST}"
-  run /usr/libexec/PlistBuddy -c "Delete ${mode_list}:com.chiakey.inputmethod.ChiaKey.Hant" "${STAGED_PLIST}"
+  run /usr/libexec/PlistBuddy -c "Copy ${mode_list}:com.seastudio.inputmethod.BearSpark.Hant ${mode_list}:${DEV_BUNDLE_ID}.Hant" "${STAGED_PLIST}"
+  run /usr/libexec/PlistBuddy -c "Delete ${mode_list}:com.seastudio.inputmethod.BearSpark.Hant" "${STAGED_PLIST}"
   run /usr/libexec/PlistBuddy -c "Set ${mode_list}:${DEV_BUNDLE_ID}.Hant:TISInputSourceID ${DEV_BUNDLE_ID}.Hant" "${STAGED_PLIST}"
   run /usr/libexec/PlistBuddy -c "Set :ComponentInputModeDict:tsVisibleInputModeOrderedArrayKey:0 ${DEV_BUNDLE_ID}.Hant" "${STAGED_PLIST}"
   run /usr/libexec/PlistBuddy -c "Set :InputMethodConnectionName ${DEV_CONNECTION_NAME}" "${STAGED_PLIST}"
@@ -193,8 +193,8 @@ apply_dev_identity() {
     [[ -f "${localized_plist}" ]] || continue
     run /usr/libexec/PlistBuddy -c "Set :CFBundleName ${DEV_DISPLAY_NAME}" "${localized_plist}"
     run /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName ${DEV_DISPLAY_NAME}" "${localized_plist}"
-    run /usr/libexec/PlistBuddy -c "Set :com.chiakey.inputmethod.ChiaKey ${DEV_DISPLAY_NAME}" "${localized_plist}"
-    run /usr/libexec/PlistBuddy -c "Delete :com.chiakey.inputmethod.ChiaKey.Hant" "${localized_plist}"
+    run /usr/libexec/PlistBuddy -c "Set :com.seastudio.inputmethod.BearSpark ${DEV_DISPLAY_NAME}" "${localized_plist}"
+    run /usr/libexec/PlistBuddy -c "Delete :com.seastudio.inputmethod.BearSpark.Hant" "${localized_plist}"
     run /usr/libexec/PlistBuddy -c "Add :${DEV_BUNDLE_ID}.Hant string ${DEV_DISPLAY_NAME}" "${localized_plist}"
   done
 
@@ -397,7 +397,7 @@ if [[ "${DRY_RUN}" == "1" || -d "${LEGACY_INSTALL_APP}" ]]; then
   run /bin/rm -rf "${LEGACY_INSTALL_APP}"
 fi
 
-# A ChiaKey.app in ~/Library may be an old dev copy (now superseded by the dev
+# A BearSpark.app in ~/Library may be an old dev copy (now superseded by the dev
 # variant) or a per-user release install; we cannot tell them apart by path, so
 # warn instead of deleting it — a stale dev copy here would still show as a
 # duplicate entry.

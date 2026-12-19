@@ -9,7 +9,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-DATA = Path.home() / "Library/Application Support/ChiaKey"
+DATA = Path.home() / "Library/Application Support/BearSpark"
 DEFAULT_DB = DATA / "TypingRepairLog.db"
 DEFAULT_USER_DB = DATA / "SmartMandarinUserData.db"
 DEFAULT_LEXICON = DATA / "Lexicons/active/ChiaKeySource.db"
@@ -259,7 +259,7 @@ def main(argv=None):
         # than through cfprefsd.
         print(f"{args.db} not found. Enable it with:\n"
               "  plutil -replace TypingRepairLog -string true "
-              "~/Library/Preferences/com.chiakey.ChiaKey.SmartMandarin.plist",
+              "~/Library/Preferences/com.seastudio.bearspark.config.SmartMandarin.plist",
               file=sys.stderr)
         return 1
     if args.baseline and not args.baseline.exists():

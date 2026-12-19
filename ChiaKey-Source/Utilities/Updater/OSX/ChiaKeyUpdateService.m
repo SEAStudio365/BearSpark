@@ -11,7 +11,7 @@
 #import <unistd.h>
 
 NSString *const ChiaKeyUpdateErrorDomain = @"ChiaKeyUpdate";
-NSString *const ChiaKeyUpdateSharedDefaultsSuiteName = @"com.chiakey.ChiaKey";
+NSString *const ChiaKeyUpdateSharedDefaultsSuiteName = @"com.seastudio.bearspark.config";
 NSString *const ChiaKeyIncludeBetaReleasesDefaultsKey =
     @"ChiaKeyApplicationIncludeBetaReleases";
 
@@ -30,7 +30,7 @@ static NSString *const ChiaKeyReleasePagePrefix =
 static NSString *const ChiaKeySkippedApplicationVersionKey =
     @"ChiaKeySkippedApplicationVersion";
 static NSString *const ChiaKeyIMEBundleIdentifierString =
-    @"com.chiakey.inputmethod.ChiaKey";
+    @"com.seastudio.inputmethod.BearSpark";
 
 @implementation ChiaKeyUpdateRelease
 
@@ -190,7 +190,7 @@ static const NSUInteger kChiaKeyReleaseNotesMaxBytes = 64 * 1024;
   // are per-user, and one world-writable file would let any local user hold
   // the lock and silently suppress everyone else's automatic updates.
   char path[128];
-  snprintf(path, sizeof(path), "/var/tmp/com.chiakey.ChiaKey.update.%d.lock",
+  snprintf(path, sizeof(path), "/var/tmp/com.seastudio.bearspark.config.update.%d.lock",
            (int)getuid());
   int descriptor = open(path, O_RDONLY | O_CREAT | O_NOFOLLOW, 0600);
   if (descriptor < 0) return YES;  // Cannot lock: do not block the update.

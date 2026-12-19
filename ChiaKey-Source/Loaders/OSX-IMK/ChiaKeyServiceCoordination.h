@@ -23,7 +23,7 @@
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 
-#define ChiaKeyIMEBundleIdentifier @"com.chiakey.inputmethod.ChiaKey"
+#define ChiaKeyIMEBundleIdentifier @"com.seastudio.inputmethod.BearSpark"
 
 // Preferences -> IME requests
 #define ChiaKeyReloadRequestedNotification \
@@ -54,11 +54,11 @@
 #define OVServiceLoadedModulePackageEnabledKey \
   @"OVServiceLoadedModulePackageEnabledKey"
 
-// Same directory that holds SmartMandarinUserData.db; "ChiaKey" is the
+// Same directory that holds SmartMandarinUserData.db; "BearSpark" is the
 // loader name (PVLOADERPOLICY_LOADER_NAME).
 static inline NSString *ChiaKeyServiceUserDataDirectory(void) {
   return [NSHomeDirectory()
-      stringByAppendingPathComponent:@"Library/Application Support/ChiaKey"];
+      stringByAppendingPathComponent:@"Library/Application Support/BearSpark"];
 }
 
 // Creates the user data directory with 0700 permissions if it doesn't exist

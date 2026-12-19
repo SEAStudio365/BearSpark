@@ -16,8 +16,8 @@ trap '/bin/rm -rf "${TEST_DIR}"' EXIT
 
 SANDBOX="${TEST_DIR}/world"
 EXPECTED_VERSION="1.2.8-test"
-BUNDLE_ID="com.chiakey.inputmethod.ChiaKey"
-APP_REL="Library/Input Methods/ChiaKey.app"
+BUNDLE_ID="com.seastudio.inputmethod.BearSpark"
+APP_REL="Library/Input Methods/BearSpark.app"
 
 failures=0
 
@@ -46,8 +46,8 @@ make_app() { # <install-root> <version> <bundle-id>
 </plist>
 EOF
   printf '#!/bin/sh\necho "registration-skipped enable-requested"\n' \
-    >"${app}/Contents/MacOS/ChiaKey"
-  chmod +x "${app}/Contents/MacOS/ChiaKey"
+    >"${app}/Contents/MacOS/BearSpark"
+  chmod +x "${app}/Contents/MacOS/BearSpark"
 }
 
 LAST_STATUS=0
@@ -125,14 +125,14 @@ reset_world() {
   /bin/mkdir -p "${SANDBOX}/Users/tester"
 }
 
-LEXICONS_REL="Library/Application Support/ChiaKey/Lexicons"
+LEXICONS_REL="Library/Application Support/BearSpark/Lexicons"
 
 echo "== system-wide install lands at the destination and registers it =="
 reset_world
 make_app "${SANDBOX}" "${EXPECTED_VERSION}" "${BUNDLE_ID}"
 run_postinstall "${SANDBOX}" "${EXPECTED_VERSION}"
 expect_status 0 "system-wide install succeeds"
-expect_output "registering input source with ${SANDBOX}/${APP_REL}/Contents/MacOS/ChiaKey" "registers the freshly installed system copy"
+expect_output "registering input source with ${SANDBOX}/${APP_REL}/Contents/MacOS/BearSpark" "registers the freshly installed system copy"
 expect_output "exited with 0" "registration ran"
 
 echo "== relocated payload (nothing at the destination) fails the install =="
@@ -163,7 +163,7 @@ make_app "${SANDBOX}" "1.0.0" "${BUNDLE_ID}"
 make_app "${SANDBOX}/Users/tester" "${EXPECTED_VERSION}" "${BUNDLE_ID}"
 run_postinstall "${SANDBOX}/Users/tester" "${EXPECTED_VERSION}"
 expect_status 0 "per-user install succeeds"
-expect_output "registering input source with ${SANDBOX}/Users/tester/${APP_REL}/Contents/MacOS/ChiaKey" "registers the per-user copy"
+expect_output "registering input source with ${SANDBOX}/Users/tester/${APP_REL}/Contents/MacOS/BearSpark" "registers the per-user copy"
 expect_missing "${SANDBOX}/${APP_REL}" "prunes the stale system copy"
 
 echo "== system-wide upgrade prunes the per-user and legacy copies =="
@@ -187,7 +187,7 @@ expect_no_output "did not land where this package installed" "does not blame rel
 
 HOME_DIR="${SANDBOX}/Users/tester"
 
-PACKAGE_REL="Library/Application Support/ChiaKey/LexiconV2"
+PACKAGE_REL="Library/Application Support/BearSpark/LexiconV2"
 
 # A stand-in LexiconPackageTool that records its call and exits with <status>.
 add_package_tool() { # <install-root> <status>
@@ -231,7 +231,7 @@ else
 ${LAST_OUTPUT}"
 fi
 expect_missing "$(package_call_line "${HOME_DIR}" 3)" "removes the probe scratch directory"
-data_mode="$(/usr/bin/stat -f %Lp "${HOME_DIR}/Library/Application Support/ChiaKey" 2>/dev/null || true)"
+data_mode="$(/usr/bin/stat -f %Lp "${HOME_DIR}/Library/Application Support/BearSpark" 2>/dev/null || true)"
 if [ "${data_mode}" = "700" ]; then
   report ok "creates the user data directory private"
 else
@@ -272,7 +272,7 @@ reset_world
 make_app "${HOME_DIR}" "${EXPECTED_VERSION}" "${BUNDLE_ID}"
 run_postinstall "${HOME_DIR}" "${EXPECTED_VERSION}"
 expect_status 0 "install without a package succeeds"
-expect_missing "${HOME_DIR}/Library/Application Support/ChiaKey" "creates no user data directory"
+expect_missing "${HOME_DIR}/Library/Application Support/BearSpark" "creates no user data directory"
 
 echo "== system-wide install as root installs the package as the console user =="
 # PackageKit runs postinstall as root from a root-only directory; only a real
@@ -324,9 +324,9 @@ make_cache() { # <dir> <body>
   printf '\0%s\0' "$2" >"$1/${CACHE_NAME}.kbdx"
 }
 make_cache "${CACHE_ROOT}" "Other.app"
-make_cache "${CACHE_ROOT}/stale app" "/Input Methods/ChiaKeyDev.app"
+make_cache "${CACHE_ROOT}/stale app" "/Input Methods/BearSparkDev.app"
 make_cache "${CACHE_ROOT}/group/nested" "Other.app"
-make_cache "${CACHE_ROOT}/current" "/Input Methods/ChiaKey.app"
+make_cache "${CACHE_ROOT}/current" "/Input Methods/BearSpark.app"
 touch "${CACHE_ROOT}/stale app/unrelated"
 make_cache "${SANDBOX}/outside" "Other.app"
 ln -s "${CACHE_ROOT}" "${CACHE_ROOT}/loop"

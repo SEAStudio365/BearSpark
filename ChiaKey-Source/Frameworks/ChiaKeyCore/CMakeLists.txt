@@ -12,9 +12,9 @@ get_filename_component(CHIAKEY_ROOT "${CHIAKEY_SOURCE}/.." ABSOLUTE)
 # Same order as Scripts/test-core-smoke.sh, so both pick the same database.
 # That script fills the cache entry by downloading a release.
 set(CHIAKEY_LEXICON_SEARCH
-    "$ENV{HOME}/Library/Application Support/ChiaKey/Lexicons/active/ChiaKeySource.db"
+    "$ENV{HOME}/Library/Application Support/BearSpark/Lexicons/active/ChiaKeySource.db"
     "${CHIAKEY_SOURCE}/Distributions/Takao/CookedDatabase/ChiaKeySource.db"
-    "$ENV{HOME}/Library/Application Support/ChiaKey/Lexicons-smoke-cache/active/ChiaKeySource.db")
+    "$ENV{HOME}/Library/Application Support/BearSpark/Lexicons-smoke-cache/active/ChiaKeySource.db")
 set(CHIAKEY_LEXICON_DEFAULT "")
 foreach(candidate IN LISTS CHIAKEY_LEXICON_SEARCH)
     if(EXISTS "${candidate}")

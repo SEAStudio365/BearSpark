@@ -4,7 +4,7 @@ set -euo pipefail
 REPO="chiakich/ChiaKey-Lexicon"
 TAG=""
 MANIFEST_URL=""
-INSTALL_ROOT="${HOME}/Library/Application Support/ChiaKey/Lexicons"
+INSTALL_ROOT="${HOME}/Library/Application Support/BearSpark/Lexicons"
 DB_INSTALL_FILENAME="ChiaKeySource.db"
 DRY_RUN=0
 KEEP_DOWNLOADS=0

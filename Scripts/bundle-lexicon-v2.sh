@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts the V2 lexicon updater and the pinned V2 package into a built ChiaKey.app:
+# Puts the V2 lexicon updater and the pinned V2 package into a built BearSpark.app:
 #   Contents/MacOS/LexiconPackageTool
 #   Contents/Resources/LexiconV2/{manifest.json,manifest.json.sig,<data files>}
 # The input method runs the tool hourly; the tool installs the bundled package

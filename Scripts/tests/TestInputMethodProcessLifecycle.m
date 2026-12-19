@@ -94,24 +94,24 @@ static void TestServerLaunchRetrySucceedsMidSchedule(void) {
 
 static void TestServerLaunchFailureMessageNamesTheHolder(void) {
   NSString *message = ChiaKeyServerLaunchFailureMessage(
-      @"com.chiakey.inputmethod.ChiaKey_Connection",
-      @"/Users/someone/Library/Input Methods/ChiaKey.app",
+      @"com.seastudio.inputmethod.BearSpark_Connection",
+      @"/Users/someone/Library/Input Methods/BearSpark.app",
       [NSArray arrayWithObject:@"pid 4242 (/Users/someone/Library/Input "
-                               @"Methods/ChiaKey.app/Contents/MacOS/ChiaKey)"]);
+                               @"Methods/BearSpark.app/Contents/MacOS/BearSpark)"]);
 
-  Check([message rangeOfString:@"com.chiakey.inputmethod.ChiaKey_Connection"]
+  Check([message rangeOfString:@"com.seastudio.inputmethod.BearSpark_Connection"]
                 .location != NSNotFound,
         @"the failure names the connection name that was refused");
   Check([message rangeOfString:@"pid 4242"].location != NSNotFound,
         @"the failure names the pid still holding it");
-  Check([message rangeOfString:@"Contents/MacOS/ChiaKey"].location != NSNotFound,
+  Check([message rangeOfString:@"Contents/MacOS/BearSpark"].location != NSNotFound,
         @"the failure names the executable still holding it");
-  Check([message rangeOfString:@"Library/Input Methods/ChiaKey.app"].location !=
+  Check([message rangeOfString:@"Library/Input Methods/BearSpark.app"].location !=
             NSNotFound,
         @"the failure names the bundle that was trying to start");
 
   NSString *withoutHolder = ChiaKeyServerLaunchFailureMessage(
-      @"com.chiakey.inputmethod.ChiaKey_Connection", nil, [NSArray array]);
+      @"com.seastudio.inputmethod.BearSpark_Connection", nil, [NSArray array]);
   Check([withoutHolder length] > 0,
         @"the failure is still reportable with nothing found");
   Check([withoutHolder rangeOfString:@"none found"].location != NSNotFound,

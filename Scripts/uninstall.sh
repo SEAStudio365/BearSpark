@@ -1,40 +1,40 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-APP_NAME="ChiaKey"
+APP_NAME="BearSpark"
 LEGACY_APP_NAME="千秋輸入法"
 APP="${HOME}/Library/Input Methods/${APP_NAME}.app"
 LEGACY_APP="${HOME}/Library/Input Methods/${LEGACY_APP_NAME}.app"
-APP_SUPPORT_DIR="${HOME}/Library/Application Support/ChiaKey"
-UPDATE_LOCK="/var/tmp/com.chiakey.ChiaKey.update.lock"
+APP_SUPPORT_DIR="${HOME}/Library/Application Support/BearSpark"
+UPDATE_LOCK="/var/tmp/com.seastudio.bearspark.config.update.lock"
 TMP_BASE="${TMPDIR:-/tmp}"
 UPDATE_DOWNLOAD_DIR="${TMP_BASE%/}/ChiaKeyUpdates"
 
 # Named after the bundle identifiers, not the loader name; spelled out rather
 # than globbed so a dev build's caches are left alone.
 CACHE_DIRS=(
-  "${HOME}/Library/Caches/com.chiakey.inputmethod.ChiaKey"
-  "${HOME}/Library/Caches/com.chiakey.inputmethod.ChiaKey.Preferences"
-  "${HOME}/Library/Caches/com.chiakey.inputmethod.ChiaKey.PhraseEditor"
-  "${HOME}/Library/Caches/com.chiakey.inputmethod.ChiaKey.Updater"
+  "${HOME}/Library/Caches/com.seastudio.inputmethod.BearSpark"
+  "${HOME}/Library/Caches/com.seastudio.inputmethod.BearSpark.Preferences"
+  "${HOME}/Library/Caches/com.seastudio.inputmethod.BearSpark.PhraseEditor"
+  "${HOME}/Library/Caches/com.seastudio.inputmethod.BearSpark.Updater"
 )
 
 # Written directly by the preferences app (TakaoHelper), so they are plain
 # files rather than cfprefsd-managed domains.
-PLIST_GLOB="${HOME}/Library/Preferences/com.chiakey.ChiaKey"
+PLIST_GLOB="${HOME}/Library/Preferences/com.seastudio.bearspark.config"
 
 DEFAULTS_DOMAINS=(
-  com.chiakey.inputmethod.ChiaKey
-  com.chiakey.inputmethod.ChiaKey.Preferences
-  com.chiakey.inputmethod.ChiaKey.PhraseEditor
+  com.seastudio.inputmethod.BearSpark
+  com.seastudio.inputmethod.BearSpark.Preferences
+  com.seastudio.inputmethod.BearSpark.PhraseEditor
   # The updater's shared suite writes here too, so removing the file alone
   # leaves cfprefsd holding values it can write back.
-  com.chiakey.ChiaKey
+  com.seastudio.bearspark.config
 )
 
 PKG_IDENTIFIERS=(
-  com.chiakey.inputmethod.ChiaKey.component
-  com.chiakey.inputmethod.ChiaKey.pkg
+  com.seastudio.inputmethod.BearSpark.component
+  com.seastudio.inputmethod.BearSpark.pkg
 )
 
 PURGE=0

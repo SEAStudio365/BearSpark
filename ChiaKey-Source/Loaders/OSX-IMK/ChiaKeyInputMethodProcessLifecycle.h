@@ -78,7 +78,7 @@ static inline id ChiaKeyCreateWithServerLaunchRetry(
   return nil;
 }
 
-// "pid 123 (/path/to/ChiaKey.app)" for every other process running this same
+// "pid 123 (/path/to/BearSpark.app)" for every other process running this same
 // input method bundle -- the only candidates for holding our connection name,
 // since the name is derived from the bundle. Empty when none is left, which
 // points the blame somewhere else entirely.

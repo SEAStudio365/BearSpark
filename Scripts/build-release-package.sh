@@ -28,8 +28,8 @@ INSTALLER_RESOURCES_DIR="${INSTALLER_TEMPLATE_DIR}/Resources"
 INSTALLER_SCRIPTS_DIR="${INSTALLER_TEMPLATE_DIR}/Scripts"
 
 SCHEME="Takao-All"
-APP_NAME="ChiaKey.app"
-PROCESS_NAME="ChiaKey"
+APP_NAME="BearSpark.app"
+PROCESS_NAME="BearSpark"
 CONFIGURATION="${CONFIGURATION:-Release}"
 DEFAULT_TMP_DIR="${TMPDIR:-/tmp}"
 WORK_DIR="${WORK_DIR:-${DEFAULT_TMP_DIR%/}/ChiaKeyReleasePackage}"
@@ -38,8 +38,8 @@ OUTPUT_DIR="${OUTPUT_DIR:-${ROOT_DIR}/artifacts/release}"
 APP_SIGN_IDENTITY="${APP_SIGN_IDENTITY:--}"
 INSTALLER_SIGN_IDENTITY="${INSTALLER_SIGN_IDENTITY:-}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-}"
-PACKAGE_IDENTIFIER="${PACKAGE_IDENTIFIER:-com.chiakey.inputmethod.ChiaKey.pkg}"
-COMPONENT_IDENTIFIER="${COMPONENT_IDENTIFIER:-com.chiakey.inputmethod.ChiaKey.component}"
+PACKAGE_IDENTIFIER="${PACKAGE_IDENTIFIER:-com.seastudio.inputmethod.BearSpark.pkg}"
+COMPONENT_IDENTIFIER="${COMPONENT_IDENTIFIER:-com.seastudio.inputmethod.BearSpark.component}"
 MIN_OS_VERSION="${MIN_OS_VERSION:-12.0}"
 
 # Keep macOS resource forks out of the installer payload as AppleDouble files.
@@ -389,7 +389,7 @@ run /usr/bin/find "${BUILT_APP}" -name ".DS_Store" -delete
 run /usr/bin/xattr -cr "${BUILT_APP}"
 
 PHRASE_EDITOR_APP="${BUILT_APP}/Contents/SharedSupport/PhraseEditor.app"
-PHRASE_EDITOR_IDENTIFIER="com.chiakey.inputmethod.ChiaKey.PhraseEditor"
+PHRASE_EDITOR_IDENTIFIER="com.seastudio.inputmethod.BearSpark.PhraseEditor"
 PHRASE_EDITOR_ENTITLEMENTS="${ROOT_DIR}/ChiaKey-Source/PhraseEditorRelease.entitlements"
 
 sign_app_bundle() {

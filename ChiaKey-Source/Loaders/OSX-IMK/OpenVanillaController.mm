@@ -1560,7 +1560,7 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
   }
 }
 - (void)helpAction:(id)sender {
-  NSString *urlString = @"https://github.com/chiakich/ChiaKey";
+  NSString *urlString = @"https://github.com/SEAStudio365/BearSpark";
   NSURL *url = [NSURL URLWithString:urlString];
   [[NSWorkspace sharedWorkspace] openURL:url];
   [self _resetUI];
@@ -1599,7 +1599,7 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
 }
 
 - (void)reportInputMethodIssueAction:(id)sender {
-  NSString *urlString = @"https://github.com/chiakich/ChiaKey/issues/new/choose";
+  NSString *urlString = @"https://github.com/SEAStudio365/BearSpark/issues/new";
   NSURL *url = [NSURL URLWithString:urlString];
   [[NSWorkspace sharedWorkspace] openURL:url];
   [self _resetUI];

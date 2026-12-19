@@ -3,11 +3,11 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_DIR="$ROOT_DIR/ChiaKey-Source"
-ACTIVE_DB="${HOME}/Library/Application Support/ChiaKey/Lexicons/active/ChiaKeySource.db"
+ACTIVE_DB="${HOME}/Library/Application Support/BearSpark/Lexicons/active/ChiaKeySource.db"
 BUNDLED_DB="$SOURCE_DIR/Distributions/Takao/CookedDatabase/ChiaKeySource.db"
 # A sibling of Lexicons, never inside it, so a download here cannot disturb the
 # lexicon an installed ChiaKey is using.
-CACHE_ROOT="${HOME}/Library/Application Support/ChiaKey/Lexicons-smoke-cache"
+CACHE_ROOT="${HOME}/Library/Application Support/BearSpark/Lexicons-smoke-cache"
 CACHED_DB="$CACHE_ROOT/active/ChiaKeySource.db"
 TMP_BASE="$(mktemp -d "${TMPDIR:-/tmp}/chiakey-core-smoke.XXXXXX")"
 TMP_WRITABLE="$TMP_BASE/writable"

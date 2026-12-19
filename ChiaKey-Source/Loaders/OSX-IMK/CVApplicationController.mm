@@ -13,7 +13,7 @@
 static const NSTimeInterval kChiaKeyUserPhrasePollInterval = 5.0;
 
 static NSString *const ChiaKeyGlobalPreferencesFilename =
-    @"com.chiakey.ChiaKey.plist";
+    @"com.seastudio.bearspark.config.plist";
 static NSString *const ChiaKeyLexiconAutoUpdateEnabledPreferenceKey =
     @"ShouldAutoUpdateLexicon";
 
@@ -494,9 +494,9 @@ static const NSTimeInterval kLexiconPackageReloadIdleSeconds = 5.0;
 // Any ChiaKey bundle before 2.0 on this Mac, installed or running, still reads
 // Lexicons/; deleting it under a running one also invalidates its SQLite file.
 // The input method itself, not the helper apps it ships (PhraseEditor is 1.1.x
-// inside 2.0): com.chiakey.inputmethod.<name>, nothing after it.
+// inside 2.0): com.seastudio.inputmethod.<name>, nothing after it.
 static BOOL ChiaKeyIsInputMethodBundleID(NSString *identifier) {
-  return [identifier hasPrefix:@"com.chiakey.inputmethod."] &&
+  return [identifier hasPrefix:@"com.seastudio.inputmethod."] &&
          [[identifier componentsSeparatedByString:@"."] count] == 4;
 }
 

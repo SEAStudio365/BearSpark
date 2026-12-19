@@ -16,11 +16,11 @@ VERIFIER="${ROOT_DIR}/Scripts/verify-pkg-no-relocation.sh"
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/chiakey-pkg-relocation.XXXXXX")"
 trap '/bin/rm -rf "${TEST_DIR}"' EXIT
 
-BUNDLE_ID="com.chiakey.inputmethod.ChiaKey"
+BUNDLE_ID="com.seastudio.inputmethod.BearSpark"
 STAGE_ROOT="${TEST_DIR}/root"
 
 make_stage() {
-  local app="${STAGE_ROOT}/Library/Input Methods/ChiaKey.app"
+  local app="${STAGE_ROOT}/Library/Input Methods/BearSpark.app"
   mkdir -p "${app}/Contents/MacOS"
   cat >"${app}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -32,8 +32,8 @@ make_stage() {
 </dict>
 </plist>
 EOF
-  printf '#!/bin/sh\n' >"${app}/Contents/MacOS/ChiaKey"
-  chmod +x "${app}/Contents/MacOS/ChiaKey"
+  printf '#!/bin/sh\n' >"${app}/Contents/MacOS/BearSpark"
+  chmod +x "${app}/Contents/MacOS/BearSpark"
 }
 
 build_component() { # <out.pkg> [component-plist]

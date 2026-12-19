@@ -4249,7 +4249,7 @@
 				INFOPLIST_FILE = "ModulePackages/YKAFWordCount/YKAFWordCountPackage-Info.plist";
 				INSTALL_PATH = "$(HOME)/Library/Bundles";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.ChiaKey.YKAFWordCountPackage;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.YKAFWordCountPackage;
 				PRODUCT_NAME = YKAFWordCount;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = bundle;
@@ -4270,7 +4270,7 @@
 				INFOPLIST_FILE = "ModulePackages/YKAFWordCount/YKAFWordCountPackage-Info.plist";
 				INSTALL_PATH = "$(HOME)/Library/Bundles";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.ChiaKey.YKAFWordCountPackage;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.YKAFWordCountPackage;
 				PRODUCT_NAME = YKAFWordCount;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = bundle;
@@ -4761,10 +4761,10 @@
 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
 				GCC_PREFIX_HEADER = "$(SYSTEM_LIBRARY_DIR)/Frameworks/AppKit.framework/Headers/AppKit.h";
 				GCC_PREPROCESSOR_DEFINITIONS = (
-					"OPENVANILLA_CONNECTION_NAME=@\\\"com.chiakey.inputmethod.ChiaKey_Connection\\\"",
+					"OPENVANILLA_CONNECTION_NAME=@\\\"com.seastudio.inputmethod.BearSpark_Connection\\\"",
 					OVLOADER_USE_SQLITE_CRYPTO,
-					"PVLOADERPOLICY_LOADER_IDENTIFIER=\\\"com.chiakey.ChiaKey\\\"",
-					"PVLOADERPOLICY_LOADER_NAME=\\\"ChiaKey\\\"",
+					"PVLOADERPOLICY_LOADER_IDENTIFIER=\\\"com.seastudio.bearspark.config\\\"",
+					"PVLOADERPOLICY_LOADER_NAME=\\\"BearSpark\\\"",
 					"SQLITE_HAS_CODEC=1",
 					OV_USE_SQLITE,
 				);
@@ -4784,8 +4784,8 @@
 					"-framework",
 					AppKit,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.inputmethod.ChiaKey;
-				PRODUCT_NAME = ChiaKey;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark;
+				PRODUCT_NAME = BearSpark;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = app;
 				ZERO_LINK = YES;
@@ -4806,10 +4806,10 @@
 				GCC_PRECOMPILE_PREFIX_HEADER = YES;
 				GCC_PREFIX_HEADER = "$(SYSTEM_LIBRARY_DIR)/Frameworks/AppKit.framework/Headers/AppKit.h";
 				GCC_PREPROCESSOR_DEFINITIONS = (
-					"OPENVANILLA_CONNECTION_NAME=@\\\"com.chiakey.inputmethod.ChiaKey_Connection\\\"",
+					"OPENVANILLA_CONNECTION_NAME=@\\\"com.seastudio.inputmethod.BearSpark_Connection\\\"",
 					OVLOADER_USE_SQLITE_CRYPTO,
-					"PVLOADERPOLICY_LOADER_IDENTIFIER=\\\"com.chiakey.ChiaKey\\\"",
-					"PVLOADERPOLICY_LOADER_NAME=\\\"ChiaKey\\\"",
+					"PVLOADERPOLICY_LOADER_IDENTIFIER=\\\"com.seastudio.bearspark.config\\\"",
+					"PVLOADERPOLICY_LOADER_NAME=\\\"BearSpark\\\"",
 					"SQLITE_HAS_CODEC=1",
 					OV_USE_SQLITE,
 				);
@@ -4830,8 +4830,8 @@
 					AppKit,
 				);
 				PRESERVE_DEAD_CODE_INITS_AND_TERMS = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.inputmethod.ChiaKey;
-				PRODUCT_NAME = ChiaKey;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark;
+				PRODUCT_NAME = BearSpark;
 				SDKROOT = macosx;
 				SEPARATE_STRIP = YES;
 				STRIP_INSTALLED_PRODUCT = YES;
@@ -4892,7 +4892,7 @@
 				INSTALL_PATH = "$(HOME)/Library/Bundles";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				OTHER_CFLAGS = "";
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.ChiaKey.ReverseLookup;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.ReverseLookup;
 				PRODUCT_NAME = YKReverseLookup;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = bundle;
@@ -4918,7 +4918,7 @@
 				INSTALL_PATH = "$(HOME)/Library/Bundles";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				OTHER_CFLAGS = "";
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.ChiaKey.ReverseLookup;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.ReverseLookup;
 				PRODUCT_NAME = YKReverseLookup;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = bundle;
@@ -4979,7 +4979,7 @@
 				INFOPLIST_FILE = "ModulePackages/YKAFPhraseAware/YKAFPhraseAwarePackage-Info.plist";
 				INSTALL_PATH = "$(HOME)/Library/Bundles";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.ChiaKey.YKAFPhraseAwarePackage;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.YKAFPhraseAwarePackage;
 				PRODUCT_NAME = YKAFPhraseAware;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = bundle;
@@ -5000,7 +5000,7 @@
 				INFOPLIST_FILE = "ModulePackages/YKAFPhraseAware/YKAFPhraseAwarePackage-Info.plist";
 				INSTALL_PATH = "$(HOME)/Library/Bundles";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.ChiaKey.YKAFPhraseAwarePackage;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.YKAFPhraseAwarePackage;
 				PRODUCT_NAME = YKAFPhraseAware;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = bundle;
@@ -5170,7 +5170,7 @@
 				INSTALL_PATH = "$(HOME)/Library/Bundles";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				OTHER_CFLAGS = "";
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.ChiaKey.AFPhraseConverter;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.AFPhraseConverter;
 				PRODUCT_NAME = YKAFPhraseConverter;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = bundle;
@@ -5193,7 +5193,7 @@
 				INSTALL_PATH = "$(HOME)/Library/Bundles";
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				OTHER_CFLAGS = "";
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.ChiaKey.AFPhraseConverter;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.AFPhraseConverter;
 				PRODUCT_NAME = YKAFPhraseConverter;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = bundle;
@@ -5309,7 +5309,7 @@
 					"-framework",
 					AppKit,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.inputmethod.ChiaKey.Updater;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.Updater;
 				PRODUCT_NAME = Updater;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = app;
@@ -5345,7 +5345,7 @@
 					"-framework",
 					AppKit,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.inputmethod.ChiaKey.PhraseEditor;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.PhraseEditor;
 				PRODUCT_NAME = PhraseEditor;
 				SDKROOT = macosx;
 			};
@@ -5380,7 +5380,7 @@
 					"-framework",
 					AppKit,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.inputmethod.ChiaKey.PhraseEditor;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.PhraseEditor;
 				PRODUCT_NAME = PhraseEditor;
 				SDKROOT = macosx;
 				ZERO_LINK = NO;
@@ -5419,7 +5419,7 @@
 					"-framework",
 					AppKit,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.inputmethod.ChiaKey.Preferences;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.Preferences;
 				PRODUCT_NAME = Preferences;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = app;
@@ -5458,7 +5458,7 @@
 					"-framework",
 					AppKit,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.inputmethod.ChiaKey.Preferences;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.Preferences;
 				PRODUCT_NAME = Preferences;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = app;
@@ -5494,7 +5494,7 @@
 					"-framework",
 					AppKit,
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.chiakey.inputmethod.ChiaKey.Updater;
+				PRODUCT_BUNDLE_IDENTIFIER = com.seastudio.inputmethod.BearSpark.Updater;
 				PRODUCT_NAME = Updater;
 				SDKROOT = macosx;
 				WRAPPER_EXTENSION = app;

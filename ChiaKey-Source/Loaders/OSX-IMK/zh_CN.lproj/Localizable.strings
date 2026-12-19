@@ -6,7 +6,7 @@
 "Preferences..." = "偏好设置…";
 "Report Input Method Issue" = "回报输入法运作问题";
 "Report Candidate Issue" = "回报选字问题";
-"About ChiaKey" = "关于千秋输入法";
+"About ChiaKey" = "关于熊熊注音";
 "Current Input Method:" = "当前输入法：";
 "Enable " = "启用";
 "Disable " = "停用";
@@ -14,14 +14,14 @@
 "The phrase you want to add is invalid." = "您要添加的词条格式不正确！";
 "Add new phrase: " = "添加新词： ";
 "Confirm Add Phrase" = "确认添加词条";
-"Allow ChiaKey to add \"%@\" to your user dictionary?" = "允许千秋输入法将“%@”加入您的用户词库？";
+"Allow ChiaKey to add \"%@\" to your user dictionary?" = "允许熊熊注音将“%@”加入您的用户词库？";
 "Add Phrase" = "添加词条";
 "Cancel" = "取消";
 "Confirm User Phrase Export" = "确认导出用户词库";
-"Allow ChiaKey to export your user phrase dictionary to this file?\n%@" = "允许千秋输入法将您的用户词库导出到此文件？\n%@";
+"Allow ChiaKey to export your user phrase dictionary to this file?\n%@" = "允许熊熊注音将您的用户词库导出到此文件？\n%@";
 "Export" = "导出";
 "Confirm User Phrase Import" = "确认导入用户词库";
-"Allow ChiaKey to import user phrases from this file?\n%@" = "允许千秋输入法从此文件导入用户词条？\n%@";
+"Allow ChiaKey to import user phrases from this file?\n%@" = "允许熊熊注音从此文件导入用户词条？\n%@";
 "Import" = "导入";
 
 "Send" = "发送";
@@ -30,10 +30,10 @@
 "EXAMPLE-LINE" = "你好！";
 
 /* Secure Input left on by loginwindow */
-"ChiaKey" = "千秋输入法";
-"ChiaKey is unavailable until you log out" = "千秋输入法需要注销后才能使用";
+"ChiaKey" = "熊熊注音";
+"ChiaKey is unavailable until you log out" = "熊熊注音需要注销后才能使用";
 "macOS's login window did not turn Secure Input off after you signed in, so the system has disabled every third-party input method. Logging out and back in usually clears this." = "macOS 的登录窗口在你登录后没有关闭“安全输入”，系统因此停用了所有第三方输入法。注销后重新登录通常能解除此异常状况。";
 "Log Out…" = "注销…";
 "Later" = "稍后";
-"ChiaKey could not start the logout. Choose Log Out from the Apple menu, then log back in." = "千秋输入法无法启动注销。请从 Apple 菜单选择“注销”，然后重新登录。";
+"ChiaKey could not start the logout. Choose Log Out from the Apple menu, then log back in." = "熊熊注音无法启动注销。请从 Apple 菜单选择“注销”，然后重新登录。";
 "%@ is in secure password entry mode, so macOS has locked third-party input methods. Leave the password field on that page to unlock." = "检测到 %@ 处于密码输入安全模式，系统已锁定第三方输入法。回到该页面离开密码框即可解除。";

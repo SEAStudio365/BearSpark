@@ -44,7 +44,7 @@ static string Q(const string &composed) {
 }
 
 static string UserDataPath(const string &name) {
-  return string([g_home UTF8String]) + "/Library/Application Support/ChiaKey/" +
+  return string([g_home UTF8String]) + "/Library/Application Support/BearSpark/" +
          name;
 }
 

@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
-DEFAULT_DB = Path.home() / "Library/Application Support/ChiaKey/TypingSentenceLog.db"
+DEFAULT_DB = Path.home() / "Library/Application Support/BearSpark/TypingSentenceLog.db"
 
 
 def is_syllable(reading):
@@ -121,7 +121,7 @@ def main(argv=None):
     if not args.db.exists():
         print(f"{args.db} not found. Enable it with:\n"
               "  plutil -replace TypingSentenceLog -string true "
-              "~/Library/Preferences/com.chiakey.ChiaKey.SmartMandarin.plist",
+              "~/Library/Preferences/com.seastudio.bearspark.config.SmartMandarin.plist",
               file=sys.stderr)
         return 1
     # opening the gold file truncates it before the log is read

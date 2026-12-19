@@ -38,7 +38,7 @@ static NSString *DBPath(void) {
 // Where the store puts its database inside the temporary home.
 static NSString *StoreDirectory(void) {
   return [gHome stringByAppendingPathComponent:
-                    @"Library/Application Support/ChiaKey"];
+                    @"Library/Application Support/BearSpark"];
 }
 
 static void ResetStoreDirectory(void) {

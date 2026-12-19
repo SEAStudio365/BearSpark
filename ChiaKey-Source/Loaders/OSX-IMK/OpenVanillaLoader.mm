@@ -387,7 +387,7 @@ using namespace OpenVanilla;
   // Each initialize() reads its own data -- the Mandarin package constructs
   // the language model over the cooked lexicon -- so on a cold disk this is
   // where boot time goes. The per-package timing names the culprit from
-  // `log show --predicate 'process == "ChiaKey"'` without a sampler.
+  // `log show --predicate 'process == "BearSpark"'` without a sampler.
 #define OVL_ADD_TIMED_STATIC_PACKAGE(className, name)                \
   do {                                                               \
     pkg = new className;                                             \
@@ -495,7 +495,7 @@ using namespace OpenVanilla;
 
   // Stage timings land in the unified log so a slow cold boot (an HDD reading
   // the lexicon, say) reads straight off
-  // `log show --predicate 'process == "ChiaKey"'`.
+  // `log show --predicate 'process == "BearSpark"'`.
   CFAbsoluteTime bootStart = CFAbsoluteTimeGetCurrent();
   CFAbsoluteTime stageStart = bootStart;
 
