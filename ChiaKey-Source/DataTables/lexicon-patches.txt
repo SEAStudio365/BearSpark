@@ -3,7 +3,7 @@
 # Loaded by OVIMSmartMandarin; add a line when a sentence comes out wrong.
 #
 # Tab-separated; syllables of a reading joined by "-"; # starts a comment.
-#   <reading> <word> <score>                         sets or adds a word
+#   <reading> <word> <score>                         raises or adds a word
 #   <reading> <previous> <reading> <word> <score>    sets a bigram ("remove"
 #                                                    drops it)
 # Scores are log10 like the lexicon's: -1 is a very common word, -2 a common
@@ -16,3 +16,9 @@
 ㄏㄞˊ	還	ㄇㄢˊ	漫	remove
 ㄏㄞˊ	還	ㄇㄢˋ	漫	remove
 ㄏㄞˊ	還	ㄇㄢˊ	蠻	-0.5
+
+# 嗎 (2026-12-20, 「你吃飯了嗎」 came out 你吃飯了媽 on the V2 lexicon): people
+# type the question particle ㄇㄚ in tone 1, where V2 has 嗎 at -5.79 and 媽 at
+# -4.15. At -3.5 every 嗎 question in the regression set comes out right and
+# 我媽／你媽 sentences still keep 媽 (it wins on its bigrams).
+ㄇㄚ	嗎	-3.5

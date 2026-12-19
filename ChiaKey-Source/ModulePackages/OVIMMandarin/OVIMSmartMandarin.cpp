@@ -2540,6 +2540,7 @@ OVIMSmartMandarin::OVIMSmartMandarin()
       m_cfgShowEmojiCandidates(false),
       m_cfgShowRareCharacters(false),
       m_cfgHideSimplifiedCharacters(false),
+      m_cfgUserPhrasesFirst(true),
       m_cfgShowAccessoryRow(true),
       m_cfgTabCycleShowsReading(false),
       m_cfgOptionKeyTypesDigits(true),
@@ -2942,6 +2943,7 @@ bool OVIMSmartMandarin::initialize(OVPathInfo* pathInfo,
 
   // Phrases added before the p99 prior still carry the lexicon maximum or -1.0.
   m_LM->migrateUserPhrasePriors();
+  m_LM->setUserPhrasesFirst(m_cfgUserPhrasesFirst);
 
   // loaderService->logger(OVIMMANDARIN_IDENTIFIER) << "loading user bigram
   // cache" << endl;
@@ -3046,6 +3048,11 @@ void OVIMSmartMandarin::loadConfig(OVKeyValueMap* moduleConfig,
                         moduleConfig->isKeyTrue("LearningPaused");
   m_LM->setLearningPaused(m_cfgLearningPaused);
 
+  // BearSpark: a phrase the user added comes first, as it did on 1.6.3.
+  m_cfgUserPhrasesFirst = !moduleConfig->hasKey("UserPhrasesFirst") ||
+                          moduleConfig->isKeyTrue("UserPhrasesFirst");
+  m_LM->setUserPhrasesFirst(m_cfgUserPhrasesFirst);
+
 #if CHIAKEY_TYPING_LOGS
   m_cfgTypingRepairLog = moduleConfig->hasKey("TypingRepairLog") &&
                          moduleConfig->isKeyTrue("TypingRepairLog");
@@ -3137,6 +3144,7 @@ void OVIMSmartMandarin::saveConfig(OVKeyValueMap* moduleConfig,
   moduleConfig->setKeyBoolValue("ShowRareCharacters", m_cfgShowRareCharacters);
   moduleConfig->setKeyBoolValue("HideSimplifiedCharacters",
                                 m_cfgHideSimplifiedCharacters);
+  moduleConfig->setKeyBoolValue("UserPhrasesFirst", m_cfgUserPhrasesFirst);
   moduleConfig->setKeyBoolValue("ShowAccessoryRow", m_cfgShowAccessoryRow);
   moduleConfig->setKeyBoolValue("TabCycleShowsReading",
                                 m_cfgTabCycleShowsReading);

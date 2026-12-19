@@ -1422,6 +1422,52 @@ bool CandidatesInclude(ChiaKey::Engine* engine, const char* keys,
          candidates.end();
 }
 
+// A phrase the user added wins its reading, in the sentence and at the head of
+// the candidates, as on 1.6.3; with UserPhrasesFirst off it scores at the
+// lexicon's prior and loses to 實驗 again.
+int RunUserPhrasesFirstSmoke(const std::string& repoRoot,
+                             const std::string& writableDir,
+                             const std::string& lexiconDatabasePath) {
+  const std::string dir = writableDir + "/user-phrases-first";
+  std::filesystem::remove_all(dir);
+  std::filesystem::create_directories(dir);
+  std::string errorMessage;
+  {
+    std::unique_ptr<ChiaKey::UserPhraseStore> store =
+        ChiaKey::UserPhraseStore::Open(dir, lexiconDatabasePath, "", &errorMessage);
+    if (!store) return Fail("user phrases first: no store: " + errorMessage);
+    if (!store->add("石燕", "ㄕˊ,ㄧㄢˋ"))
+      return Fail("user phrases first: could not add 石燕");
+  }
+  ChiaKey::EnginePaths paths;
+  paths.loadedPath = repoRoot + "/ChiaKey-Source";
+  paths.resourcePath = repoRoot + "/ChiaKey-Source";
+  paths.writablePath = dir;
+  paths.lexiconDatabasePath = lexiconDatabasePath;
+  ChiaKey::EngineConfig config;
+  std::unique_ptr<ChiaKey::Engine> engine =
+      ChiaKey::Engine::Create(paths, config, &errorMessage);
+  if (!engine) return Fail("failed to create engine: " + errorMessage);
+
+  std::string composed = Composed(engine.get(), "g6u04");
+  if (composed != "石燕|")
+    return Fail("user phrases first: ㄕˊㄧㄢˋ composed " + composed);
+  engine->reset();
+  engine->acknowledgeCommit();
+  TypeKeys(engine.get(), "g6u04 ");
+  const std::vector<std::string>& first =
+      engine->snapshot().candidateState.candidates;
+  if (first.empty() || first.front() != "石燕")
+    return Fail("user phrases first: 石燕 does not head the candidates");
+
+  config.userPhrasesFirst = false;
+  engine->runtime()->setConfig(config);
+  composed = Composed(engine.get(), "g6u04");
+  if (composed != "實驗|")
+    return Fail("user phrases first off: ㄕˊㄧㄢˋ composed " + composed);
+  return 0;
+}
+
 int RunHideSimplifiedSmoke(const std::string& repoRoot,
                            const std::string& writableDir,
                            const std::string& lexiconDatabasePath) {
@@ -2953,6 +2999,9 @@ int main(int argc, char* argv[]) {
     return result;
   if (int result =
           RunHideSimplifiedSmoke(repoRoot, writableDir, lexiconDatabasePath))
+    return result;
+  if (int result =
+          RunUserPhrasesFirstSmoke(repoRoot, writableDir, lexiconDatabasePath))
     return result;
   if (int result = RunCRuntimeSmoke(repoRoot, writableDir, lexiconDatabasePath))
     return result;

@@ -150,6 +150,7 @@ void ApplyConfig(const EngineConfig& source, OVKeyValueMap* target) {
                           source.autoSpaceBetweenChineseAndEnglish);
   target->setKeyBoolValue("HideSimplifiedCharacters",
                           source.hideSimplifiedCharacters);
+  target->setKeyBoolValue("UserPhrasesFirst", source.userPhrasesFirst);
   target->setKeyIntValue("ComposingTextBufferSize",
                          static_cast<int>(source.composingTextBufferSize));
 }

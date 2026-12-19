@@ -1195,6 +1195,8 @@ class OVIMSmartMandarin : public OVInputMethod {
   // On, no candidate holds a character only simplified Chinese writes.
   bool m_cfgHideSimplifiedCharacters;
   set<string> m_simplifiedCharacters;  // simplified-characters.txt
+  // On, the user's own phrases score above every lexicon word.
+  bool m_cfgUserPhrasesFirst;
   const set<string>* hiddenCharacters() const {
     return m_cfgHideSimplifiedCharacters ? &m_simplifiedCharacters : 0;
   }

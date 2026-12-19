@@ -517,8 +517,9 @@ class LanguageModel {
                               StringFilter* filter = 0);
 
   // Corrections the host keeps on top of the lexicon, applied to every lookup
-  // from now on: a unigram patch sets the score of current for queryString,
-  // adding the word when the lexicon lacks it (還蠻 typed ㄏㄞˊ ㄇㄢˊ); a
+  // from now on: a unigram patch raises the score of current for queryString
+  // (never lowers it), adding the word when the lexicon lacks it (還蠻 typed
+  // ㄏㄞˊ ㄇㄢˊ); a
   // bigram patch sets the score of previous + current under the combined
   // query string, and a NaN score removes that bigram (還 → 漫). Clears the
   // query caches.
@@ -527,6 +528,13 @@ class LanguageModel {
   void patchBigram(const string& queryString, const string& previous,
                    const string& current, double probability);
   void clearPatches();
+
+  // BearSpark: on, a V2 lexicon reads the user's own phrases above every word
+  // it has, so a phrase the user added wins the sentence and heads the
+  // candidates, as it did on V1 (the editors wrote the lexicon maximum). Off,
+  // they score at the lexicon's userPhrasePrior. Clears the query caches.
+  void setUserPhrasesFirst(bool first);
+  bool userPhrasesFirst() const { return m_userPhrasesFirst; }
 
   virtual bool addUserUnigram(const string& qstring, const string& current);
   // Returns false when nothing could be written, e.g. the editor holds its lock.
@@ -746,6 +754,7 @@ class LanguageModel {
   bool m_cfgUseUserBigramCache;
   bool m_cfgUseUserCandidateOverrideCache;
   bool m_learningPaused = false;
+  bool m_userPhrasesFirst = false;
 
   OVSQLiteStatementRef m_selectBigram;
   OVSQLiteStatementRef m_selectUnigram;
@@ -757,6 +766,7 @@ class LanguageModel {
 
   // user_unigrams columns as the walker should see them
   string userUnigramColumns() const;
+  void prepareSelectUnigram();
 
   Unigram m_UNK;
   Unigram m_BOS;
@@ -1582,24 +1592,7 @@ inline LanguageModel::LanguageModel(
 
   m_selectBigram = m_connection->prepare("SELECT * FROM bigrams WHERE qstring = ?" /* " ORDER BY previous, probability DESC" */);
 
-  string selectUnigramCommand;
-  if (m_cfgUseUserTable) {
-    selectUnigramCommand = "SELECT * FROM ";
-    selectUnigramCommand += m_unigramTableName;
-    selectUnigramCommand +=
-        " WHERE qstring = ? UNION SELECT " + userUnigramColumns() +
-        " from userdb.user_unigrams WHERE qstring = ?";
-    /* " ORDER BY probability DESC, current" */ /*, m_unigramTableName.c_str()
-                                                 */
-  } else {
-    selectUnigramCommand = "SELECT * FROM ";
-    selectUnigramCommand += m_unigramTableName;
-    selectUnigramCommand +=
-        " WHERE qstring = ?"; /* " ORDER BY probability DESC, current" */
-  }
-
-  // cerr << selectUnigramCommand << endl;
-  m_selectUnigram = m_connection->prepare(selectUnigramCommand.c_str());
+  prepareSelectUnigram();
 
   // cerr << "m_selectUnigram: " << m_selectUnigram << endl;
 
@@ -1693,14 +1686,44 @@ inline ContextScoring LanguageModel::contextScoring() const {
   return scoring;
 }
 
+inline void LanguageModel::prepareSelectUnigram() {
+  string selectUnigramCommand;
+  if (m_cfgUseUserTable) {
+    selectUnigramCommand = "SELECT * FROM ";
+    selectUnigramCommand += m_unigramTableName;
+    selectUnigramCommand +=
+        " WHERE qstring = ? UNION SELECT " + userUnigramColumns() +
+        " from userdb.user_unigrams WHERE qstring = ?";
+    /* " ORDER BY probability DESC, current" */ /*, m_unigramTableName.c_str()
+                                                 */
+  } else {
+    selectUnigramCommand = "SELECT * FROM ";
+    selectUnigramCommand += m_unigramTableName;
+    selectUnigramCommand +=
+        " WHERE qstring = ?"; /* " ORDER BY probability DESC, current" */
+  }
+
+  // cerr << selectUnigramCommand << endl;
+  m_selectUnigram = m_connection->prepare(selectUnigramCommand.c_str());
+}
+
+inline void LanguageModel::setUserPhrasesFirst(bool first) {
+  if (first == m_userPhrasesFirst) return;
+  m_userPhrasesFirst = first;
+  if (m_parameters.realProbabilities && m_connection) prepareSelectUnigram();
+  flushCache();
+}
+
 // A V2 lexicon is on a different scale from whatever the user database stored,
-// so its rows are read at the lexicon's own prior.
+// so its rows are read at the lexicon's own prior, or above every real word
+// (whose scores are all below 0) when user phrases come first.
 inline string LanguageModel::userUnigramColumns() const {
   if (!m_parameters.realProbabilities)
     return "qstring, current, probability, backoff";
-  char* columns = sqlite3_mprintf("qstring, current, %.6f, %.6f",
-                                  m_parameters.userPhrasePrior,
-                                  m_parameters.backoffWeight);
+  char* columns = sqlite3_mprintf(
+      "qstring, current, %.6f, %.6f",
+      m_userPhrasesFirst ? 0.0 : m_parameters.userPhrasePrior,
+      m_parameters.backoffWeight);
   const string result = columns ? columns : "";
   sqlite3_free(columns);
   return result;
@@ -1938,7 +1961,10 @@ inline const UnigramVector LanguageModel::findUnigrams(
       while (found != results.end() && (*found).current != (*patch).current)
         ++found;
       if (found != results.end()) {
-        (*found).probability = (*patch).probability;
+        // Raises only: a patch is written against one lexicon, and another
+        // (the test fixtures' V1 scale) may already score the word higher.
+        (*found).probability =
+            max((*found).probability, (*patch).probability);
       } else if (!filter || filter->shouldPass((*patch).current)) {
         results.push_back(*patch);
         strset.insert((*patch).current);

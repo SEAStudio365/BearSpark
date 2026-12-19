@@ -87,6 +87,8 @@ struct EngineConfig {
   bool autoSpaceBetweenChineseAndEnglish = true;
   // On, no candidate holds a character only simplified Chinese writes (发).
   bool hideSimplifiedCharacters = false;
+  // On, a phrase the user added scores above every lexicon word (V2 lexicon).
+  bool userPhrasesFirst = true;
   std::size_t composingTextBufferSize = 20;
 };
 
