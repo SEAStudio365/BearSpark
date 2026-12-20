@@ -32,8 +32,8 @@
 /* Secure Input left on by loginwindow */
 "ChiaKey" = "熊熊注音";
 "ChiaKey is unavailable until you log out" = "熊熊注音要登出後才能使用";
-"macOS's login window did not turn Secure Input off after you signed in, so the system has disabled every third-party input method. Logging out and back in usually clears this." = "macOS 的登入視窗在你登入後沒有關閉「安全輸入」，系統因此停用了所有第三方輸入法。登出後重新登入通常能解除此異常狀況。";
+"macOS's login window did not turn Secure Input off after you signed in, so the system has disabled every third-party input method. Logging out and back in usually clears this." = "macOS 的登入視窗在你登入後沒有關閉「安全輸入」，系統因此停用了所有第三方輸入法。登出再重新登入，通常就能恢復。";
 "Log Out…" = "登出…";
 "Later" = "稍後";
-"ChiaKey could not start the logout. Choose Log Out from the Apple menu, then log back in." = "熊熊注音無法啟動登出。請從 Apple 選單選擇「登出」，然後重新登入。";
+"ChiaKey could not start the logout. Choose Log Out from the Apple menu, then log back in." = "熊熊注音沒辦法幫你登出。請從 Apple 選單選擇「登出」，再重新登入。";
 "%@ is in secure password entry mode, so macOS has locked third-party input methods. Leave the password field on that page to unlock." = "偵測到 %@ 處於密碼輸入安全模式，系統已鎖定第三方輸入法。回到該頁面離開密碼欄位即可解除。";

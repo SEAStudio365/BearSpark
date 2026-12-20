@@ -88,10 +88,17 @@ static inline NSDictionary *ChiaKeyReadServiceStatus(void) {
   return [NSDictionary dictionaryWithContentsOfFile:ChiaKeyServiceStatusPath()];
 }
 
+// The dev build (Scripts/dev-install-local.sh) runs under its own bundle id,
+// the release one plus "Dev"; it shares the same data directory.
 static inline BOOL ChiaKeyIMEIsRunning(void) {
-  return [[NSRunningApplication
-             runningApplicationsWithBundleIdentifier:ChiaKeyIMEBundleIdentifier]
-             count] > 0;
+  for (NSString *identifier in @[
+         ChiaKeyIMEBundleIdentifier,
+         [ChiaKeyIMEBundleIdentifier stringByAppendingString:@"Dev"]
+       ])
+    if ([[NSRunningApplication
+            runningApplicationsWithBundleIdentifier:identifier] count])
+      return YES;
+  return NO;
 }
 
 static inline void ChiaKeyPostServiceNotification(NSString *name) {
