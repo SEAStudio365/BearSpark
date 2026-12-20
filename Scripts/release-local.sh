@@ -105,7 +105,10 @@ grep -q "Notarized Developer ID" <<<"${gatekeeper}" \
 
 # --------------------------- Commit and tag ------------------------------
 info "Committing the version bump and tagging ${TAG}"
-git commit -q -m "chore: bump version to ${VERSION}" -- "${PLISTS[@]}"
+# The plists may already carry this version (2.0.0 came in with upstream's).
+if ! git diff --quiet -- "${PLISTS[@]}"; then
+  git commit -q -m "chore: bump version to ${VERSION}" -- "${PLISTS[@]}"
+fi
 committed=1
 git tag "${TAG}"
 

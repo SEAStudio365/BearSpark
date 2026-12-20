@@ -1751,7 +1751,7 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
 
 - (void)reportCandidateIssueAction:(id)sender {
   NSString *urlString =
-      @"https://github.com/chiakich/ChiaKey-Lexicon/issues/new/choose";
+      @"https://github.com/chiakich/ChiaKey-Lexicon-V2/issues/new/choose";
   NSURL *url = [NSURL URLWithString:urlString];
   [[NSWorkspace sharedWorkspace] openURL:url];
   [self _resetUI];
