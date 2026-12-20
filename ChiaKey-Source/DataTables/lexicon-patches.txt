@@ -12,6 +12,9 @@
 # 還蠻 (2026-12-17, 「這個 github 還蠻不錯用的」 came out 還漫): the lexicon has
 # 還蠻 only as ㄏㄨㄢˊ-ㄇㄢˊ, and a bigram 還 → 漫 under ㄏㄞˊ that is no phrase
 # (還漫長 is 還 + 漫長).
+# Rechecked on the V2 lexicon (2026-12-20): V2 gets every 還蠻 sentence right
+# on its own, and the full regression set types the same with or without
+# these four lines. Kept for the V1-scale lexicon the core tests run on.
 ㄏㄞˊ-ㄇㄢˊ	還蠻	-2.0
 ㄏㄞˊ	還	ㄇㄢˊ	漫	remove
 ㄏㄞˊ	還	ㄇㄢˋ	漫	remove
