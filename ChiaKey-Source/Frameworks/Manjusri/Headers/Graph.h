@@ -413,6 +413,8 @@ class Graph {
  protected:
   void resetSource();
   bool crossesForcedBreak(const Location& location) const;
+  // BearSpark: see LanguageModel::cacheSegmentPick()
+  void applyLearnedSegment(Node& node) const;
   void rebuild(StringFilter* filter = 0);
   vector<NodeSet::const_iterator> nodesAtIndex(size_t atIndex,
                                                bool cursorAtEndOfBlock) const;
@@ -484,6 +486,20 @@ inline void Graph::setSource(const StringVector& source) {
 inline double Graph::lastBuildTime() { return m_buildTime; }
 
 inline double Graph::lastWalkTime() { return m_walkTime; }
+
+inline void Graph::applyLearnedSegment(Node& node) const {
+  const Location location = node.location();
+  const size_t next = location.first + location.second;
+  // with nothing after it yet, every longer sentence passes through here
+  if (!location.second || next >= m_source.size() ||
+      m_source[next] == m_LM->EOSQueryString())
+    return;
+  const string previous =
+      location.first ? m_source[location.first - 1] : m_LM->BOSQueryString();
+  const string pick =
+      m_LM->fetchSegmentPick(previous, node.queryString(), m_source[next]);
+  if (pick.size()) node.learnSegment(pick);
+}
 
 inline bool Graph::crossesForcedBreak(const Location& location) const {
   for (set<size_t>::const_iterator iter = m_forcedBreaks.begin();
@@ -602,6 +618,8 @@ inline void Graph::build(StringFilter* filter) {
         aliasToIgnore.insert(location);
       }
 
+      applyLearnedSegment(node);
+      if (node.hasLearnedSegment()) aliasToIgnore.insert(location);
       m_nodes.insert(node);
       builtBlocks++;
       // cerr << "built 1" << endl;
@@ -670,7 +688,10 @@ inline void Graph::build(StringFilter* filter) {
     if (cachedCurrentText.size())
       node.adjustScoreWithSelection(cachedCurrentText);
 
-    if (cachedCurrentText.size() || contextPicks.size()) {
+    applyLearnedSegment(node);
+
+    if (cachedCurrentText.size() || contextPicks.size() ||
+        node.hasLearnedSegment()) {
       // because alias subblock comes next (with same location with aliased
       // qstring), we want to ignore it
       aliasToIgnore.insert(location);

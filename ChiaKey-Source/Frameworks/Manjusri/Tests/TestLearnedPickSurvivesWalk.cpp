@@ -218,6 +218,51 @@ int main(int argc, char** argv) {
     CHECK(text.find("PHRASE") == string::npos);
   }
 
+  // BearSpark: a word picked where the walk split the readings another way
+  // takes over that span between the same two neighbouring readings, though
+  // it loses on score -- and nowhere else.
+  {
+    LanguageModel lm(db, 0, false, false, false, true, true);
+    Node::SetUNK(lm.UNKUnigram().probability, lm.UNKUnigram().backoff);
+    lm.cacheSegmentPick(lm.BOSQueryString(), "R1R2", "R3", "PHRASE");
+
+    string text = WalkTextThree(&lm);
+    cout << "learned split:    " << text << endl;
+    CHECK(text.find("PHRASE") != string::npos);
+    CHECK(text.find("COMMON3") != string::npos);
+
+    // with nothing after it yet, the sentence may still go anywhere
+    text = WalkText(&lm);
+    cout << "split, at end:    " << text << endl;
+    CHECK(text.find("PHRASE") == string::npos);
+
+    // another reading after it is another context
+    Graph graph(&lm);
+    graph.clear();
+    graph.insertQueryBlockAndBuild("R1", 1);
+    graph.insertQueryBlockAndBuild("R2", 2);
+    graph.insertQueryBlockAndBuild("R1", 3);
+    text = FastPathAsString(graph.fastWalk("", Location(0, 0)));
+    cout << "split, other next:" << text << endl;
+    CHECK(text.find("PHRASE") == string::npos);
+
+    // and taking it back forgets it
+    lm.removeSegmentPick(lm.BOSQueryString(), "R1R2", "R3");
+    text = WalkTextThree(&lm);
+    cout << "split, removed:   " << text << endl;
+    CHECK(text.find("PHRASE") == string::npos);
+  }
+
+  // Paused learning neither writes nor retracts one.
+  {
+    LanguageModel lm(db, 0, false, false, false, true, true);
+    Node::SetUNK(lm.UNKUnigram().probability, lm.UNKUnigram().backoff);
+    lm.setLearningPaused(true);
+    lm.cacheSegmentPick(lm.BOSQueryString(), "R1R2", "R3", "PHRASE");
+    string text = WalkTextThree(&lm);
+    CHECK(text.find("PHRASE") == string::npos);
+  }
+
   delete db;
   remove(path.c_str());
 

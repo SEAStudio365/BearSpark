@@ -649,6 +649,38 @@ class LanguageModel {
   virtual bool overrideGeneralizesAcrossContexts(const string& qstring,
                                                  size_t syllables = 0);
 
+  // BearSpark: a word picked where the walk had split the readings another
+  // way (我們再 over 我們 + 在做), keyed by the one reading before it (BOS at
+  // the start) and the one after it. Kept in the context store under a key
+  // no reading can produce, and counted toward no breadth: it only ever
+  // applies between those same two readings.
+  static string SegmentContext(const string& previousQString,
+                               const string& nextQString) {
+    return "&" + previousQString + "&" + nextQString;
+  }
+  void cacheSegmentPick(const string& previousQString, const string& qstring,
+                        const string& nextQString, const string& current) {
+    if (!m_cfgUseUserCandidateOverrideCache || m_learningPaused) return;
+    m_contextOverrideCache.learn(
+        combineBigramQueryString(SegmentContext(previousQString, nextQString),
+                                 qstring),
+        current);
+  }
+  void removeSegmentPick(const string& previousQString, const string& qstring,
+                         const string& nextQString) {
+    if (!m_cfgUseUserCandidateOverrideCache || m_learningPaused) return;
+    m_contextOverrideCache.remove(combineBigramQueryString(
+        SegmentContext(previousQString, nextQString), qstring));
+  }
+  const string fetchSegmentPick(const string& previousQString,
+                                const string& qstring,
+                                const string& nextQString) {
+    if (!m_cfgUseUserCandidateOverrideCache) return string();
+    const string* cached = m_contextOverrideCache.fetch(combineBigramQueryString(
+        SegmentContext(previousQString, nextQString), qstring));
+    return cached ? *cached : string();
+  }
+
   virtual void cacheUserBigram(const string& combinedQueryString,
                                const string& previous, const string& current);
 

@@ -807,6 +807,51 @@ class ManjusriComposer {
     return m_latestCandidateContextPicks;
   }
 
+  // The reading on either side of a node, as LanguageModel::cacheSegmentPick
+  // keys them; false when nothing follows it yet.
+  bool segmentNeighbours(const Location& location, string* previous,
+                         string* next) {
+    const StringVector blocks = m_graph.queryBlocks();
+    const size_t end = location.first + location.second;
+    if (!location.second || end >= blocks.size() ||
+        blocks[end] == m_LM->EOSQueryString())
+      return false;
+    *previous =
+        location.first ? blocks[location.first - 1] : m_LM->BOSQueryString();
+    *next = blocks[end];
+    return true;
+  }
+
+  // A pick of a word the walk did not take changes how the readings split:
+  // 我們再 over 我們 + 在做. The ordinary stores cannot carry that, since they
+  // only change the text a node shows, never which nodes the walk takes, so
+  // it is kept between the same two neighbouring readings. A learned split
+  // the pick overrules is forgotten, so the last pick in a context wins.
+  void learnSegmentFromPick(const Node& node, const string& text,
+                            bool onPath) {
+    const Location& location = node.location();
+    for (size_t i = 1; i + 1 < m_latestFastPath.size(); i++) {
+      const Node& other = *(m_latestFastPath[i].nodePointer);
+      if (!other.hasLearnedSegment()) continue;
+      const Location& at = other.location();
+      const bool same = at == location && other.queryString() == node.queryString();
+      const bool overlaps = at.first < location.first + location.second &&
+                            location.first < at.first + at.second;
+      if (same || !overlaps) continue;
+      string previous, next;
+      if (segmentNeighbours(at, &previous, &next))
+        m_LM->removeSegmentPick(previous, other.queryString(), next);
+    }
+
+    string previous, next;
+    if (!segmentNeighbours(location, &previous, &next)) return;
+    if (!onPath)
+      m_LM->cacheSegmentPick(previous, node.queryString(), next, text);
+    else if (node.hasLearnedSegment())
+      // another text for a word already learned here replaces it
+      m_LM->cacheSegmentPick(previous, node.queryString(), next, text);
+  }
+
   size_t chooseCandidate(size_t index,
                          bool shouldUpdate = true,
                          bool shouldLearnFromSelection = true) {
@@ -827,13 +872,22 @@ class ManjusriComposer {
 
     // picking the lexicon's text over a bigram's revision is a correction too
     bool keepLexiconFirst = false;
+    bool onPath = false;
     for (FastPath::const_iterator fpiter = m_latestFastPath.begin();
          fpiter + 1 < m_latestFastPath.end(); ++fpiter)
       if ((*fpiter).nodePointer == candi.second) {
         const bool shown = (*fpiter).text == candi.first.first;
         keepLexiconFirst = node.carriesUserCorrection() ? shown : !shown;
+        onPath = true;
         break;
       }
+
+    // BearSpark: segmentation learning, before the path moves under us.
+    if (shouldCacheSelection && !node.isBypassableOverridden() &&
+        !OVWildcard::Match(node.queryString(), "_punctuation_*") &&
+        !OVWildcard::Match(node.queryString(), "_passthru_*") &&
+        !OVWildcard::Match(node.queryString(), "_ctrl_*"))
+      learnSegmentFromPick(node, candi.first.first, onPath);
 
     // a pick must not change the words to its left
     vector<pair<NodeSet::const_iterator, string> > left;

@@ -90,6 +90,13 @@ class Node {
   // preceding node's texts are what the walk hands to findHighestScorePair().
   void addContextPick(const string& currentText,
                       const vector<string>& previousTexts);
+  // BearSpark: the user once picked this word where the walk had split the
+  // readings another way, with the same reading before and after it. Unlike
+  // an override it does not survive a change next door: the node is rebuilt
+  // and asks the store again. It scores as an override does, so the walk takes
+  // the user's segmentation, but leaves the other nodes in play.
+  void learnSegment(const string& currentText);
+  bool hasLearnedSegment() const { return m_hasLearnedSegment; }
   void cancelOverride();
   const vector<string> candidates() const;
   // candidates() in place, flagging entries the context outscores per
@@ -152,6 +159,8 @@ class Node {
 
   bool m_hasLearnedSelection;
   bool m_pinned;
+  bool m_hasLearnedSegment;
+  string m_learnedSegmentText;
 };
 
 typedef set<Node> NodeSet;
@@ -223,7 +232,8 @@ inline Node::Node(const Location& location, const string& queryStirng)
       m_overriddenSelection(0),
       m_hasOverriddenText(false),
       m_hasLearnedSelection(false),
-      m_pinned(false) {}
+      m_pinned(false),
+      m_hasLearnedSegment(false) {}
 
 inline const Location Node::location() const { return m_location; }
 
@@ -248,6 +258,8 @@ inline void Node::clear() {
   m_lexiconFirstCurrent.clear();
   m_hasLearnedSelection = false;
   m_pinned = false;
+  m_hasLearnedSegment = false;
+  m_learnedSegmentText.clear();
 }
 
 inline void Node::relocate(const Location& newLocation) {
@@ -257,12 +269,13 @@ inline void Node::relocate(const Location& newLocation) {
 inline bool Node::isOverridden() const { return m_overridden; }
 
 inline bool Node::carriesCorrection() const {
-  return m_overridden || m_hasLearnedSelection || m_contextPicks.size();
+  return m_overridden || m_hasLearnedSelection || m_contextPicks.size() ||
+         m_hasLearnedSegment;
 }
 
 inline bool Node::carriesUserCorrection() const {
   return (m_overridden && !m_pinned) || m_hasLearnedSelection ||
-         m_contextPicks.size();
+         m_contextPicks.size() || m_hasLearnedSegment;
 }
 
 inline void Node::pinWithText(const string& text) {
@@ -392,7 +405,19 @@ inline void Node::addContextPick(const string& currentText,
     m_contextPicks[*piter] = currentText;
 }
 
+inline void Node::learnSegment(const string& currentText) {
+  for (StringScorePairVector::const_iterator iter = m_unigramCurrents.begin();
+       iter != m_unigramCurrents.end(); ++iter)
+    if ((*iter).first == currentText) {
+      m_hasLearnedSegment = true;
+      m_learnedSegmentText = currentText;
+      return;
+    }
+}
+
 inline void Node::cancelOverride() {
+  m_hasLearnedSegment = false;
+  m_learnedSegmentText.clear();
   m_overridden = false;
   m_pinned = false;
   m_overriddenSelection = 0;
@@ -505,11 +530,16 @@ inline const StringScorePair Node::findHighestScorePair(
   map<string, string>::const_iterator piter = m_contextPicks.find(previous);
   if (piter != m_contextPicks.end()) result.first = (*piter).second;
 
+  if (m_hasLearnedSegment) {
+    result.first = m_learnedSegmentText;
+    result.second += c_defaultOverrideScore;
+  }
+
   return result;
 }
 
 inline bool Node::keepsOneCandidate(const string& previous) const {
-  return m_overridden || m_hasLearnedSelection ||
+  return m_overridden || m_hasLearnedSelection || m_hasLearnedSegment ||
          m_contextPicks.find(previous) != m_contextPicks.end();
 }
 
