@@ -1536,6 +1536,10 @@ inline bool LanguageModel::overrideGeneralizesAcrossContexts(
   map<string, size_t>::iterator iter = m_overrideContextBreadth.find(qstring);
   if (iter == m_overrideContextBreadth.end()) return false;
 
+  // BearSpark: a word of two syllables or more has few homophones, so one
+  // pick of it (攻勢 for 公式) applies everywhere at once, as 1.x users
+  // expect; one syllable still has to prove itself in several contexts.
+  if (syllables >= 2) return (*iter).second >= 1;
   return (*iter).second >= (syllables == 1
                                 ? SingleSyllableGeneralizationContexts()
                                 : c_overrideGeneralizationContexts);

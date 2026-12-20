@@ -132,8 +132,9 @@ int main(int argc, char** argv) {
     CHECK(text.find("COMMON") != string::npos);
   }
 
-  // A row keyed by BOS alone, as earlier builds stored sentence-start picks,
-  // no longer applies: it would fire at the start of every sentence.
+  // A row keyed by BOS alone is how 1.x stored sentence-start picks; 2.0
+  // never writes one. BearSpark keeps such a row working at the start of a
+  // sentence, as it did in 1.x, until a pick under the new key replaces it.
   {
     LanguageModel lm(db, 0, false, false, false, true, true);
     Node::SetUNK(lm.UNKUnigram().probability, lm.UNKUnigram().backoff);
@@ -141,6 +142,14 @@ int main(int argc, char** argv) {
 
     string text = WalkText(&lm);
     cout << "old start row:    " << text << endl;
+    CHECK(text.find("RARE") != string::npos);
+    CHECK(text.find("COMMON") == string::npos);
+
+    // a pick under the new key wins over it
+    lm.cacheContextOverrideSelection(lm.sentenceStartContext("R2"), "R1",
+                                     "COMMON");
+    text = WalkText(&lm);
+    cout << "new over old:     " << text << endl;
     CHECK(text.find("COMMON") != string::npos);
     CHECK(text.find("RARE") == string::npos);
   }

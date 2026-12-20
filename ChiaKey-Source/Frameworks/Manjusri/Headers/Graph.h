@@ -640,10 +640,16 @@ inline void Graph::build(StringFilter* filter) {
         context = next < qblocks.size() ? m_LM->sentenceStartContext(qblocks[next])
                                         : string();
       }
-      const string contextPick =
+      string contextPick =
           context.empty() ? string()
                           : m_LM->fetchCachedContextOverrideSelection(context,
                                                                       subblock);
+      // 1.x kept a sentence-start pick under the start alone; 2.0 never
+      // writes such a row, so one found is a 1.x user's learning, and it
+      // stays theirs until a pick under the new key replaces it.
+      if (contextPick.empty() && pnode.queryString() == m_LM->BOSQueryString())
+        contextPick = m_LM->fetchCachedContextOverrideSelection(
+            m_LM->BOSQueryString(), subblock);
       if (contextPick.size())
         contextPicks.push_back(
             pair<string, vector<string> >(contextPick, pnode.candidates()));

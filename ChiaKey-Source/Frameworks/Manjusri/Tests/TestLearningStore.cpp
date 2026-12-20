@@ -386,10 +386,15 @@ static void TestContextKeyedOverrides() {
     CHECK(!lm.overrideGeneralizesAcrossContexts("q"));
 
     // third distinct context: the correction has proved itself for a
-    // reading of two or more syllables...
+    // reading of unknown length...
     lm.cacheContextOverrideSelection("p3", "q", "A");
     CHECK(lm.overrideGeneralizesAcrossContexts("q"));
     CHECK(lm.overrideGeneralizesAcrossContexts("q", 2));
+    // (BearSpark: a reading of two syllables or more generalises at once)
+    lm.cacheContextOverrideSelection("p1", "w", "A");
+    CHECK(lm.overrideGeneralizesAcrossContexts("w", 2));
+    CHECK(!lm.overrideGeneralizesAcrossContexts("w", 1));
+    CHECK(!lm.overrideGeneralizesAcrossContexts("w"));
     // ...but a single syllable, with its many homophones, needs five
     CHECK(!lm.overrideGeneralizesAcrossContexts("q", 1));
     lm.cacheContextOverrideSelection("p4", "q", "A");
@@ -401,9 +406,9 @@ static void TestContextKeyedOverrides() {
     lm.cacheContextOverrideSelection(lm.sentenceStartContext("n1"), "s", "A");
     lm.cacheContextOverrideSelection(lm.sentenceStartContext("n2"), "s", "A");
     lm.cacheContextOverrideSelection("p1", "s", "A");
-    CHECK(!lm.overrideGeneralizesAcrossContexts("s", 2));
+    CHECK(!lm.overrideGeneralizesAcrossContexts("s"));
     lm.cacheContextOverrideSelection("p2", "s", "A");
-    CHECK(lm.overrideGeneralizesAcrossContexts("s", 2));
+    CHECK(lm.overrideGeneralizesAcrossContexts("s"));
 
     // re-learning a context already seen must not inflate the breadth
     lm.cacheContextOverrideSelection("p1", "other", "B");
