@@ -43,6 +43,11 @@
 #include "Manjusri.h"
 #include "OVAFAssociatedPhrase.h"
 
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <stdint.h>
+
 // The typing logs keep what is typed, so only macOS dev-install builds
 // (CHIAKEY_DEV_LOGGING) compile them; release binaries carry none of the code.
 #if CHIAKEY_DEV_LOGGING && defined(__APPLE__)
@@ -64,7 +69,112 @@ class OVIMSmartMandarin;
 
 // Text to the extra candidates it brings: a candidate's text to its emoji,
 // or parts typed in a row to the character they make (水水水 to 淼).
-typedef map<string, vector<string> > CandidateTable;
+//
+// Kept as the table file's own text plus the rows' offsets, sorted by key: a
+// map of strings costs about seven times the file (han-compositions.txt, 1 MB
+// on disk, took 7.3 MB as a map; this way it takes 1.2 MB). A row is
+// "<key>\t<value> <value> ...", ended by '\n'; a key on several rows has all
+// their values, in the order they were added.
+class CandidateTable {
+ public:
+  void clear() {
+    string().swap(m_text);
+    vector<uint32_t>().swap(m_rows);
+  }
+  bool empty() const { return m_rows.empty(); }
+  size_t size() const { return m_rows.size(); }
+
+  // Takes a whole table file's text; lines without a tab, or starting with
+  // '#', are skipped. Replaces what was there.
+  void assignText(string& text) {
+    clear();
+    m_text.swap(text);
+    size_t from = 0;
+    while (from < m_text.size()) {
+      size_t end = m_text.find('\n', from);
+      if (end == string::npos) {
+        m_text += '\n';
+        end = m_text.size() - 1;
+      }
+      if (m_text[from] != '#' && m_text.find('\t', from) < end)
+        m_rows.push_back((uint32_t)from);
+      from = end + 1;
+    }
+    finish();
+  }
+  // Adds a row; values are separated by spaces. Call finish() after the last.
+  void add(const string& key, const string& values) {
+    m_rows.push_back((uint32_t)m_text.size());
+    m_text += key;
+    m_text += '\t';
+    m_text += values;
+    m_text += '\n';
+  }
+  void finish() {
+    stable_sort(m_rows.begin(), m_rows.end(), RowLess(m_text));
+    m_text.shrink_to_fit();
+    m_rows.shrink_to_fit();
+  }
+
+  bool contains(const string& key) const {
+    pair<RowIterator, RowIterator> rows = equalRange(key);
+    return rows.first != rows.second;
+  }
+  // Appends key's values to values; false when the table has no such key.
+  bool find(const string& key, vector<string>& values) const {
+    pair<RowIterator, RowIterator> rows = equalRange(key);
+    for (RowIterator row = rows.first; row != rows.second; ++row) {
+      size_t at = *row + key.size() + 1;
+      while (at < m_text.size() && m_text[at] != '\n') {
+        size_t end = at;
+        while (end < m_text.size() && !isspace((unsigned char)m_text[end]))
+          end++;
+        if (end > at) values.push_back(m_text.substr(at, end - at));
+        if (m_text[end] == '\n') break;
+        at = end + 1;
+      }
+    }
+    return rows.first != rows.second;
+  }
+
+ private:
+  typedef vector<uint32_t>::const_iterator RowIterator;
+
+  // A row's key against a string, byte by byte as std::string compares.
+  static int compareKey(const string& text, uint32_t row, const char* key,
+                        size_t keyLength) {
+    size_t length = text.find('\t', row) - row;
+    int order = memcmp(text.data() + row, key, min(length, keyLength));
+    if (order) return order;
+    return length < keyLength ? -1 : (length > keyLength ? 1 : 0);
+  }
+  struct RowLess {
+    const string& m_text;
+    explicit RowLess(const string& text) : m_text(text) {}
+    bool operator()(uint32_t a, uint32_t b) const {
+      size_t length = m_text.find('\t', b) - b;
+      return compareKey(m_text, a, m_text.data() + b, length) < 0;
+    }
+  };
+  pair<RowIterator, RowIterator> equalRange(const string& key) const {
+    RowIterator low = m_rows.begin(), high = m_rows.end();
+    while (low < high) {  // first row not less than key
+      RowIterator middle = low + (high - low) / 2;
+      if (compareKey(m_text, *middle, key.data(), key.size()) < 0)
+        low = middle + 1;
+      else
+        high = middle;
+    }
+    RowIterator end = low;
+    while (end != m_rows.end() &&
+           compareKey(m_text, *end, key.data(), key.size()) == 0)
+      ++end;
+    return make_pair(low, end);
+  }
+
+  string m_text;
+  vector<uint32_t> m_rows;
+};
 
 class CandidateFilter {
  public:
@@ -515,10 +625,10 @@ class ManjusriComposer {
 
       if (!emoji || iter - annotated.begin() >= (ptrdiff_t)kEmojiSourceCandidates)
         continue;
-      CandidateTable::const_iterator found = emoji->find((*iter).text);
-      if (found == emoji->end()) continue;
-      for (vector<string>::const_iterator e = found->second.begin();
-           e != found->second.end() &&
+      vector<string> found;
+      if (!emoji->find((*iter).text, found)) continue;
+      for (vector<string>::const_iterator e = found.begin();
+           e != found.end() &&
            offeredEmoji.size() < kMaxEmojiCandidates;
            ++e) {
         if (!offeredEmoji.insert(*e).second) continue;
@@ -538,10 +648,10 @@ class ManjusriComposer {
            iter != annotated.end(); ++iter) {
         const Node& node = *(*iter).node;
         if (node.location().second != 1) continue;
-        CandidateTable::const_iterator found = rare->find(node.queryString());
-        if (found == rare->end()) break;
-        for (vector<string>::const_iterator c = found->second.begin();
-             c != found->second.end(); ++c) {
+        vector<string> found;
+        if (!rare->find(node.queryString(), found)) break;
+        for (vector<string>::const_iterator c = found.begin();
+             c != found.end(); ++c) {
           if (find(results.begin(), results.end(), *c) != results.end())
             continue;
           results.push_back(*c);
@@ -1216,9 +1326,23 @@ class OVIMSmartMandarin : public OVInputMethod {
   bool m_cfgAutoSpacing;
   // english-words.txt (SCOWL) and english-words-supplement.txt: each word, in
   // lower case, to its SCOWL size level (supplement words 0); lower is more
-  // common. Mixed input splits keys into such a word and a syllable.
-  map<string, int> m_englishWords;
+  // common. Mixed input splits keys into such a word and a syllable. Kept as
+  // a CandidateTable whose values are the levels; see englishWordLevel().
+  CandidateTable m_englishWords;
+  // The word's lowest level, or -1 when it is no word.
+  int englishWordLevel(const string& word) const {
+    vector<string> levels;
+    if (!m_englishWords.find(word, levels)) return -1;
+    int lowest = atoi(levels[0].c_str());
+    for (size_t i = 1; i < levels.size(); i++)
+      lowest = min(lowest, atoi(levels[i].c_str()));
+    return lowest;
+  }
+  // Read the first time ShowEmojiCandidates is on.
   CandidateTable m_emojiTable;
+  bool m_emojiLoaded = false;
+  // Read the first time HideSimplifiedCharacters is on.
+  bool m_simplifiedCharactersLoaded = false;
   CandidateTable m_compositionTable;
   // Rare characters (CJK Extension B on) the lexicon lacks, by the absolute
   // order string of their reading; loaded the first time the option is on.

@@ -35,7 +35,9 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 //#ifdef OVIMSMARTMANDARIN_USE_SQLITE_CRYPTO
@@ -62,6 +64,15 @@ static bool OVIMSmartMandarinShouldCommitShiftedLetter(const OVKey* key) {
 // Scripts/. Both optional: without one, its candidates simply never show.
 static void OVIMSmartMandarinLoadCandidateTable(const string& path,
                                                 CandidateTable& table) {
+  ifstream stream(path.c_str(), ios::in | ios::binary);
+  string text((istreambuf_iterator<char>(stream)), istreambuf_iterator<char>());
+  table.assignText(text);
+}
+
+// rare-readings.txt is keyed by Bopomofo, the lexicon's blocks by the absolute
+// order string of their syllable.
+static void OVIMSmartMandarinLoadRareReadings(const string& path,
+                                              CandidateTable& table) {
   table.clear();
   ifstream stream(path.c_str());
   string line;
@@ -69,40 +80,26 @@ static void OVIMSmartMandarinLoadCandidateTable(const string& path,
     if (line.empty() || line[0] == '#') continue;
     size_t tab = line.find('\t');
     if (tab == string::npos) continue;
-    vector<string>& emoji = table[line.substr(0, tab)];
-    istringstream rest(line.substr(tab + 1));
-    string one;
-    while (rest >> one) emoji.push_back(one);
-  }
-}
-
-// rare-readings.txt is keyed by Bopomofo, the lexicon's blocks by the absolute
-// order string of their syllable.
-static void OVIMSmartMandarinLoadRareReadings(const string& path,
-                                              CandidateTable& table) {
-  CandidateTable byReading;
-  OVIMSmartMandarinLoadCandidateTable(path, byReading);
-  table.clear();
-  for (CandidateTable::const_iterator iter = byReading.begin();
-       iter != byReading.end(); ++iter) {
-    BPMF syllable = BPMF::FromComposedString(iter->first);
+    BPMF syllable = BPMF::FromComposedString(line.substr(0, tab));
     if (syllable.isEmpty()) continue;
-    vector<string>& characters = table[syllable.absoluteOrderString()];
-    characters.insert(characters.end(), iter->second.begin(),
-                      iter->second.end());
+    table.add(syllable.absoluteOrderString(), line.substr(tab + 1));
   }
+  table.finish();
 }
 
 // english-words.txt lists words under "@<level>" lines; a file without them
 // (english-words-supplement.txt) gives every word defaultLevel. Letters only,
-// folded to lower case; a word keeps its lowest level. Optional, like the
-// candidate tables: without the files no keys are split.
+// folded to lower case; a word on several lines keeps its lowest level (see
+// OVIMSmartMandarin::englishWordLevel()). Optional, like the candidate tables:
+// without the files no keys are split. Call words.finish() after the last file.
 static void OVIMSmartMandarinLoadEnglishWords(const string& path,
                                               int defaultLevel,
-                                              map<string, int>& words) {
+                                              CandidateTable& words) {
   ifstream stream(path.c_str());
   string line;
   int level = defaultLevel;
+  char levelText[16];
+  snprintf(levelText, sizeof(levelText), "%d", level);
   while (getline(stream, line)) {
     while (line.size() && (line[line.size() - 1] == '\r' ||
                            line[line.size() - 1] == ' '))
@@ -110,6 +107,7 @@ static void OVIMSmartMandarinLoadEnglishWords(const string& path,
     if (line.empty() || line[0] == '#') continue;
     if (line[0] == '@') {
       level = atoi(line.c_str() + 1);
+      snprintf(levelText, sizeof(levelText), "%d", level);
       continue;
     }
     bool letters = true;
@@ -119,11 +117,7 @@ static void OVIMSmartMandarinLoadEnglishWords(const string& path,
       line[i] = tolower(c);
     }
     if (!letters) continue;
-    map<string, int>::iterator found = words.find(line);
-    if (found == words.end())
-      words[line] = level;
-    else if (level < found->second)
-      found->second = level;
+    words.add(line, levelText);
   }
 }
 
@@ -907,7 +901,7 @@ bool OVIMSmartMandarinContext::composeAfterLeadingDigits(
 bool OVIMSmartMandarinContext::composeAfterLeadingWord(StringFilter* filter,
                                                        bool finishedBySpace) {
   static const size_t kMinWordLength = 3;
-  const map<string, int>& words = m_module->m_englishWords;
+  const CandidateTable& words = m_module->m_englishWords;
   const string raw = m_mixedASCIIBuffer;
   const vector<bool> forced = m_mixedASCIIForced;
   // Shifted letters then only unshifted keys: the change of case marks where
@@ -925,7 +919,7 @@ bool OVIMSmartMandarinContext::composeAfterLeadingWord(StringFilter* filter,
 
   string folded = raw;
   for (size_t i = 0; i < folded.size(); i++) folded[i] = tolower(folded[i]);
-  if (!capitals && words.count(finishedBySpace
+  if (!capitals && words.contains(finishedBySpace
                                    ? folded
                                    : folded.substr(0, folded.size() - 1)))
     return false;
@@ -941,10 +935,8 @@ bool OVIMSmartMandarinContext::composeAfterLeadingWord(StringFilter* filter,
     int level = -1;  // an acronym's edge comes before any word
     if (!acronym) {
       if (split < kMinWordLength) continue;
-      map<string, int>::const_iterator word =
-          words.find(folded.substr(0, split));
-      if (word == words.end()) continue;
-      level = word->second;
+      level = m_module->englishWordLevel(folded.substr(0, split));
+      if (level < 0) continue;
     }
     // Later splits are longer, so a tie goes to them.
     if (best && level > bestLevel) continue;
@@ -1921,12 +1913,12 @@ bool OVIMSmartMandarinContext::handleKeyUntracked(
             m_compositionLengths.clear();
             for (size_t parts = 4; parts >= 2; parts--) {
               string key = m_manjusri.charactersBeforeCursor(m_cursor, parts);
-              CandidateTable::const_iterator found =
-                  m_module->m_compositionTable.find(key);
-              if (key.empty() || found == m_module->m_compositionTable.end())
+              vector<string> found;
+              if (key.empty() ||
+                  !m_module->m_compositionTable.find(key, found))
                 continue;
-              for (vector<string>::const_iterator c = found->second.begin();
-                   c != found->second.end(); ++c) {
+              for (vector<string>::const_iterator c = found.begin();
+                   c != found.end(); ++c) {
                 if (find(composed.begin(), composed.end(), *c) != composed.end())
                   continue;
                 composed.push_back(*c);
@@ -2612,8 +2604,6 @@ bool OVIMSmartMandarin::initialize(OVPathInfo* pathInfo,
       OVPathHelper::PathCat(pathInfo->resourcePath, "DataTables");
   m_dataTablesPath = dataTables;
   OVIMSmartMandarinLoadCandidateTable(
-      OVPathHelper::PathCat(dataTables, "emoji-zh-hant.txt"), m_emojiTable);
-  OVIMSmartMandarinLoadCandidateTable(
       OVPathHelper::PathCat(dataTables, "han-compositions.txt"),
       m_compositionTable);
   m_englishWords.clear();
@@ -2623,9 +2613,9 @@ bool OVIMSmartMandarin::initialize(OVPathInfo* pathInfo,
   OVIMSmartMandarinLoadEnglishWords(
       OVPathHelper::PathCat(dataTables, "english-words-supplement.txt"), 0,
       m_englishWords);
-  OVIMSmartMandarinLoadCharacterList(
-      OVPathHelper::PathCat(dataTables, "simplified-characters.txt"),
-      m_simplifiedCharacters);
+  m_englishWords.finish();
+  // emoji-zh-hant.txt and simplified-characters.txt wait for their options;
+  // see loadConfig().
 
   OVSQLiteDatabaseService* dbService = dynamic_cast<OVSQLiteDatabaseService*>(
       loaderService->SQLiteDatabaseService());
@@ -3067,12 +3057,25 @@ void OVIMSmartMandarin::loadConfig(OVKeyValueMap* moduleConfig,
   } else {
     m_cfgShowEmojiCandidates = false;
   }
+  // About 0.5 MB once read, so it waits until someone wants emoji.
+  if (m_cfgShowEmojiCandidates && !m_emojiLoaded) {
+    OVIMSmartMandarinLoadCandidateTable(
+        OVPathHelper::PathCat(m_dataTablesPath, "emoji-zh-hant.txt"),
+        m_emojiTable);
+    m_emojiLoaded = true;
+  }
 
   m_cfgShowRareCharacters = moduleConfig->hasKey("ShowRareCharacters") &&
                             moduleConfig->isKeyTrue("ShowRareCharacters");
   bool hideSimplified =
       moduleConfig->hasKey("HideSimplifiedCharacters") &&
       moduleConfig->isKeyTrue("HideSimplifiedCharacters");
+  if (hideSimplified && !m_simplifiedCharactersLoaded) {
+    OVIMSmartMandarinLoadCharacterList(
+        OVPathHelper::PathCat(m_dataTablesPath, "simplified-characters.txt"),
+        m_simplifiedCharacters);
+    m_simplifiedCharactersLoaded = true;
+  }
   // The lexicon caches each reading's filtered answer.
   if (hideSimplified != m_cfgHideSimplifiedCharacters && m_LM)
     m_LM->flushCache();
