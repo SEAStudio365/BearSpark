@@ -1366,6 +1366,8 @@ bool OVIMSmartMandarinContext::handleKey(OVKey* key, OVTextBuffer* readingText,
     }
   }
   m_manjusri.setAutoSpacing(m_module->m_cfgAutoSpacing);
+  m_manjusri.setTypedKeysLayout(mixedAlphanumericActive() ? currentKeyboardLayout()
+                                                          : 0);
   bool handled = handleKeyUntracked(key, readingText, composingText,
                                     candidateService, loaderService);
   trackCommittedText(composingText);

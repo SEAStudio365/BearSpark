@@ -25,3 +25,11 @@
 # -4.15. At -3.5 every 嗎 question in the regression set comes out right and
 # 我媽／你媽 sentences still keep 媽 (it wins on its bigrams).
 ㄇㄚ	嗎	-3.5
+
+# mp3 and mp4 (2026-12-20): their keys on the Standard layout read ㄩㄣˇ and
+# ㄩㄣˋ, so mixed input typed 允 and 運. As words here they win where the
+# sentence around them says English (請給我 mp3 格式); -4.0 changes one of the
+# 2,351 regression lines with 允 or 運. Typed alone or last, the keys win
+# outright: see showTypedKeysForLastWord() in OVIMSmartMandarin.h.
+ㄩㄣˇ	mp3	-4.0
+ㄩㄣˋ	mp4	-4.0

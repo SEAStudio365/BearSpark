@@ -1551,6 +1551,12 @@ int RunWordSplitAndBracketSmoke(const std::string& repoRoot,
       // a capital before a digit goes out as typed, the digits after it
       // keep their own reading
       {"M3ru04", "m3 見|"},
+      // keys that read as a syllable the lexicon patch also has as a word
+      // (mp3 is ㄩㄣˇ): typed alone or last they stay as typed, before more
+      // syllables the word around them decides
+      {"mp3", "mp3|"},
+      {"mp42j/4", "運動|"},
+      {"cl3mp4", "好運|"},
   };
   for (const auto& split : splits) {
     std::string got = Composed(engine.get(), split.keys);

@@ -250,6 +250,11 @@ class ManjusriComposer {
   void setPrecedingCharacter(const string& character) {
     m_precedingCharacter = character;
   }
+  // The layout mixed input types with, or 0 when it is off; see
+  // showTypedKeysForLastWord(). Takes effect at the next update().
+  void setTypedKeysLayout(const BopomofoKeyboardLayout* layout) {
+    m_typedKeysLayout = layout;
+  }
 
   // The composed text without the spaces auto spacing adds.
   const string plainComposedString() { return m_plainComposedString; }
@@ -569,6 +574,8 @@ class ManjusriComposer {
 
     m_cursorLeftBound = 1;
     m_cursorRightBound = qblocks.size() - 1;
+
+    showTypedKeysForLastWord();
 
     m_plainComposedString = FastPathAsString(m_latestFastPath);
     m_spaceBefore.assign(m_latestFastPath.size(), false);
@@ -1041,6 +1048,43 @@ class ManjusriComposer {
   bool spaceBefore(size_t pathIndex) const {
     return pathIndex < m_spaceBefore.size() && m_spaceBefore[pathIndex];
   }
+
+  // A last word of one syllable shows the keys that typed it when the lexicon
+  // has those keys as one of its words: mp3 is ㄩㄣˇ on the Standard layout,
+  // and lexicon-patches.txt adds mp3 there. Typed alone or last, such keys
+  // are almost always the English; before more syllables the lexicon decides,
+  // so 運動 and 好運 keep 運. A pick in the candidate window wins, and
+  // nothing is learned from this.
+  void showTypedKeysForLastWord() {
+    // The path ends with two nodes past the last word, as wordSegments() reads
+    // it.
+    if (!m_typedKeysLayout || m_latestFastPath.size() < 4) return;
+    PathNode& last = m_latestFastPath[m_latestFastPath.size() - 3];
+    const Node& node = *last.nodePointer;
+    const string& queryString = node.queryString();
+    if (node.location().second != 1 || node.isOverridden() ||
+        queryString.size() != 2 || queryString[0] == '_')
+      return;
+    BPMF syllable = BPMF::FromAbsoluteOrderString(queryString);
+    if (syllable.isEmpty()) return;
+    string keys = m_typedKeysLayout->keySequenceFromSyllable(syllable);
+    if (keys.size() < 3 || keys == last.text) return;
+    // After a lone character the two are more likely a word the lexicon
+    // lacks: 維運 and 疏運 come out 維 + 運. Not when that character opens
+    // the text, as in 用 mp3 or 聽 mp3.
+    if (m_latestFastPath.size() >= 6) {
+      const PathNode& previous = m_latestFastPath[m_latestFastPath.size() - 4];
+      vector<string> characters =
+          OVUTF8Helper::SplitStringByCodePoint(previous.text);
+      if (characters.size() == 1 &&
+          OVUTF8Helper::CodePointFromSingleUTF8String(characters[0]) >= 0x2e80)
+        return;
+    }
+    vector<string> words = node.candidates();
+    if (find(words.begin(), words.end(), keys) != words.end()) last.text = keys;
+  }
+
+  const BopomofoKeyboardLayout* m_typedKeysLayout = 0;
 
   bool m_autoSpacing;
   bool m_lastShiftAddedSpace = false;
