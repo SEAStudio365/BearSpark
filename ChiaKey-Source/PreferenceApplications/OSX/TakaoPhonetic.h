@@ -21,7 +21,6 @@ file for terms.
 @interface TakaoPhonetic : NSObject {
   IBOutlet id _keyboardLayoutPopUpButton;
   IBOutlet id _useCharactersSupportedByEncodingCheckBox;
-  IBOutlet id _associatedPhraseSpaceCheckBox;
 
   NSMutableDictionary *_phoneticDictionary;
   NSString *_preferenceFilePath;
@@ -34,6 +33,5 @@ file for terms.
         @param sender The sender object.
 */
 - (IBAction)writePreference:(id)sender;
-- (IBAction)writeAssociatedPhrasePreference:(id)sender;
 
 @end

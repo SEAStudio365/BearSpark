@@ -30,9 +30,10 @@ file for terms.
   IBOutlet id _useCtrlBackSlashToggleInputMethod;
   IBOutlet id _applyCapsLockDelayOverrideCheckBox;
   IBOutlet id _shiftTogglesTemporaryEnglishCheckBox;
-  IBOutlet id _resetTemporaryEnglishOnApplicationSwitchCheckBox;
-  IBOutlet id _expandableCandidatePanelCheckBox;
-  IBOutlet NSPopUpButton *_candidateFontSizePopUpButton;
+  // Made in code, not in the nibs; see awakeFromNib.
+  NSButton *_resetTemporaryEnglishOnApplicationSwitchCheckBox;
+  NSButton *_ignoreKeyRepeatCheckBox;
+  NSPopUpButton *_candidateFontSizePopUpButton;  // from ChiaKey 2.0
 
   NSMutableDictionary *_takaoDictionary;
   NSString *_preferenceFilePath;
@@ -41,12 +42,22 @@ file for terms.
   NSMutableArray *_keyboardLayoutIdentifierArray;
   NSMutableArray *_inputMethods;
 
+  // The General pane's modern layout (see layoutGeneralView:keyboardView:).
+  NSArray *_nibGeneralViews;  // keeps the nib's views alive once moved
+  NSPopUpButton *_candidateStylePopUpButton;
+
   BOOL _init;
 }
 
 #pragma mark Interface Builder actions
 
 - (void)setInputMethods:(NSArray *)modules;
+
+// Rearranges the General pane into TakaoForm rows. The nib's check boxes
+// stay, hidden, behind switches that mirror them, so the reading and writing
+// of the settings is unchanged.
+- (void)layoutGeneralView:(NSView *)generalView
+             keyboardView:(NSView *)keyboardView;
 
 /*!
         @method writePreference:
