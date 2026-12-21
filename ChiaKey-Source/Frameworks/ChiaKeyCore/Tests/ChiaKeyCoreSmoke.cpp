@@ -593,6 +593,41 @@ int RunBacktickPrefixSmoke(const std::string& repoRoot,
   if (state.composingText != "人工；" || !state.readingText.empty())
     return Fail("` ; after suggestions should join the composition, got: " +
                 state.composingText);
+
+  // BearSpark: the same suggestions as gray text, taken with Right, while Tab
+  // keeps cycling the last block
+  config.phraseCompletionGhostText = true;
+  engine->runtime()->setConfig(config);
+  auto ghostKey = [&](int code, bool shift) {
+    ChiaKey::KeyEvent event;
+    event.keyCode = code;
+    event.modifiers.shift = shift;
+    return engine->handleKey(event);
+  };
+  engine->reset();
+  for (char key : std::string("bp6ej/ ")) engine->handleAsciiKey(key);
+  state = engine->snapshot();
+  if (state.ghostText.empty() || state.candidateState.visible)
+    return Fail("expected gray completion text, and no panel, after 人工");
+  const std::string firstGhost = state.ghostText;
+  ghostKey(9, true);
+  if (engine->snapshot().ghostText == firstGhost ||
+      engine->snapshot().composingText != "人工")
+    return Fail("Shift+Tab should move to the next gray completion");
+  const std::string secondGhost = engine->snapshot().ghostText;
+  ghostKey(29, false);
+  state = engine->snapshot();
+  if (state.composingText != "人工" + secondGhost)
+    return Fail("Right should take the gray completion, got: " +
+                state.composingText);
+  engine->reset();
+  for (char key : std::string("bp6ej/ ")) engine->handleAsciiKey(key);
+  ghostKey(27, false);
+  state = engine->snapshot();
+  if (!state.ghostText.empty() || state.composingText != "人工")
+    return Fail("Esc should put the gray completion away and keep the text");
+  config.phraseCompletionGhostText = false;
+  engine->runtime()->setConfig(config);
   engine->runtime()->setAssociatedPhrasesEnabled(false);
 
   config.backtickPunctuationPrefix = false;

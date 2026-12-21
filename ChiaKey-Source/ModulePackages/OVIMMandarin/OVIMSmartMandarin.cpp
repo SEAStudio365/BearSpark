@@ -391,6 +391,14 @@ void OVIMSmartMandarinContext::refreshPhraseCompletion(
     OVLoaderService* loaderService) {
   m_completions.clear();
   m_completionShiftCyclePending = false;
+  m_completionIndex = 0;
+  const bool ghost = m_module->m_cfgPhraseCompletionGhostText;
+  if (ghost) composingText->setGhostText(string());
+  // while Tab shows the last block as keys or a reading, the composed text
+  // is not what is on screen
+  if (m_tabCycleCount) return;
+  // nor while the keys being typed show as English (我apple)
+  if (m_mixedASCIIMode) return;
   if (!m_phraseCompletionEnabled || m_markMode ||
       m_cursor != m_manjusri.cursorRightBound() ||
       composingText->isEmpty()) return;
@@ -402,6 +410,10 @@ void OVIMSmartMandarinContext::refreshPhraseCompletion(
       loaderService->encodingService());
   m_completions = m_manjusri.phraseCompletions(&filter, m_BPMFReading.syllable());
   if (m_completions.empty()) return;
+  if (ghost) {
+    composingText->setGhostText(m_completions[0].suffix);
+    return;
+  }
   OVOneDimensionalCandidatePanel* panel =
       candidateService->useHorizontalCandidatePanel();
   panel->reset();
@@ -642,6 +654,9 @@ bool OVIMSmartMandarinContext::cycleWithTab(OVTextBuffer* composingText) {
 bool OVIMSmartMandarinContext::cycleWithTabOrOpenWindow(
     OVTextBuffer* readingText, OVTextBuffer* composingText,
     OVCandidateService* candidateService, OVLoaderService* loaderService) {
+  // a completion drawn for the text Tab is about to swap out is stale
+  m_completions.clear();
+  composingText->setGhostText(string());
   if (cycleWithTab(composingText)) return true;
   OVKey down = loaderService->makeOVKey(OVKeyCode::Down);
   return handleKey(&down, readingText, composingText, candidateService,
@@ -1434,8 +1449,13 @@ bool OVIMSmartMandarinContext::handleKeyUntracked(
       loaderService->encodingService(), m_module->hiddenCharacters());
 
   composingText->clearToolTip();
+  // the gray completion's keys, before the key clears it
+  if (handleGhostCompletionKey(key, readingText, composingText, loaderService))
+    return true;
   m_completions.clear();
   m_completionShiftCyclePending = false;
+  // drawn again by refreshPhraseCompletion() when it still applies
+  composingText->setGhostText(string());
 
   string backtickQuery;
   if (m_backtickPending) {
@@ -1584,6 +1604,11 @@ bool OVIMSmartMandarinContext::handleKeyUntracked(
 
   if (handleMixedAlphanumericKey(key, readingText, composingText,
                                  loaderService)) {
+    // The mixed path composes without reaching the end of this function, so
+    // the gray completion would wait for the next key. (It opens no panel,
+    // so there is none for a completion to be mistaken for.)
+    if (m_module->m_cfgPhraseCompletionGhostText)
+      refreshPhraseCompletion(composingText, candidateService, loaderService);
     return true;
   }
 
@@ -2334,41 +2359,77 @@ void OVIMSmartMandarinContext::candidateAccessoryHighlighted(
   composingText->updateDisplay();
 }
 
+bool OVIMSmartMandarinContext::acceptCompletionAt(
+    size_t index, OVTextBuffer* readingText, OVTextBuffer* composingText,
+    OVLoaderService* loaderService) {
+  OVIMSmartMandarinStringFilter filter(
+      m_module->m_cfgUseCharactersSupportedByEncoding,
+      loaderService->encodingService());
+#if CHIAKEY_TYPING_LOGS
+  updateSentenceLogSink(loaderService);
+  m_sentenceLogTracker.beforePick(m_manjusri.onScreenWords());
+  const size_t pickedAt = m_cursor - m_manjusri.cursorLeftBound();
+#endif
+  composingText->setGhostText(string());
+  if (index < m_completions.size() &&
+      m_manjusri.acceptPhraseCompletion(m_completions[index], &filter)) {
+#if CHIAKEY_TYPING_LOGS
+    m_sentenceLogTracker.picked("completion", pickedAt, index,
+                                m_completions[index].phrase.current);
+#endif
+    m_BPMFReading.clear();
+    readingText->clear();
+    readingText->updateDisplay();
+    m_cursor = m_manjusri.cursorRightBound();
+    refreshComposingText(composingText);
+  } else {
+    loaderService->beep();
+  }
+  m_completions.clear();
+  m_completionShiftCyclePending = false;
+  m_completionIndex = 0;
+  CHIAKEY_TYPING_LOG(updateTypingRepairSink(loaderService);
+                     m_typingRepairTracker.interrupt());
+  return true;
+}
+
+bool OVIMSmartMandarinContext::handleGhostCompletionKey(
+    OVKey* key, OVTextBuffer* readingText, OVTextBuffer* composingText,
+    OVLoaderService* loaderService) {
+  if (!m_module->m_cfgPhraseCompletionGhostText || m_completions.empty())
+    return false;
+  if (key->isCtrlPressed() || key->isOptPressed() || key->isCommandPressed())
+    return false;
+  if (key->keyCode() == OVKeyCode::Right && !key->isShiftPressed()) {
+    return acceptCompletionAt(m_completionIndex, readingText, composingText,
+                              loaderService);
+  }
+  if (key->keyCode() == OVKeyCode::Tab && key->isShiftPressed()) {
+    m_completionIndex = (m_completionIndex + 1) % m_completions.size();
+    composingText->setGhostText(m_completions[m_completionIndex].suffix);
+    composingText->updateDisplay();
+    return true;
+  }
+  if (key->keyCode() == OVKeyCode::Esc) {
+    m_completionDismissedText =
+        m_manjusri.composedString() + m_BPMFReading.composedString();
+    m_completions.clear();
+    m_completionIndex = 0;
+    composingText->setGhostText(string());
+    composingText->updateDisplay();
+    return true;
+  }
+  return false;
+}
+
 bool OVIMSmartMandarinContext::candidateSelected(
     OVCandidateService* candidateService, const string& text, size_t index,
     OVTextBuffer* readingText, OVTextBuffer* composingText,
     OVLoaderService* loaderService) {
   OVSQLiteReadBatch readBatch(m_module->m_LM ? m_module->m_LM->connection()
                                              : 0);
-  if (!m_completions.empty()) {
-    OVIMSmartMandarinStringFilter filter(
-        m_module->m_cfgUseCharactersSupportedByEncoding,
-        loaderService->encodingService());
-#if CHIAKEY_TYPING_LOGS
-    updateSentenceLogSink(loaderService);
-    m_sentenceLogTracker.beforePick(m_manjusri.onScreenWords());
-    const size_t pickedAt = m_cursor - m_manjusri.cursorLeftBound();
-#endif
-    if (index < m_completions.size() &&
-        m_manjusri.acceptPhraseCompletion(m_completions[index], &filter)) {
-#if CHIAKEY_TYPING_LOGS
-      m_sentenceLogTracker.picked("completion", pickedAt, index,
-                                  m_completions[index].phrase.current);
-#endif
-      m_BPMFReading.clear();
-      readingText->clear();
-      readingText->updateDisplay();
-      m_cursor = m_manjusri.cursorRightBound();
-      refreshComposingText(composingText);
-    } else {
-      loaderService->beep();
-    }
-    m_completions.clear();
-    m_completionShiftCyclePending = false;
-    CHIAKEY_TYPING_LOG(updateTypingRepairSink(loaderService);
-                       m_typingRepairTracker.interrupt());
-    return true;
-  }
+  if (!m_completions.empty())
+    return acceptCompletionAt(index, readingText, composingText, loaderService);
 #if CHIAKEY_TYPING_LOGS
   if (updateTypingRepairSink(loaderService))
     m_typingRepairTracker.candidatePicked(index);
@@ -2537,6 +2598,7 @@ OVIMSmartMandarin::OVIMSmartMandarin()
       m_cfgUserPhrasesFirst(true),
       m_cfgShowAccessoryRow(true),
       m_cfgTabCycleShowsReading(false),
+      m_cfgPhraseCompletionGhostText(true),
       m_cfgOptionKeyTypesDigits(true),
       m_cfgAutoPairBrackets(true),
       m_cfgAutoSpacing(true),
@@ -3086,6 +3148,9 @@ void OVIMSmartMandarin::loadConfig(OVKeyValueMap* moduleConfig,
                           moduleConfig->isKeyTrue("ShowAccessoryRow");
   m_cfgTabCycleShowsReading = moduleConfig->hasKey("TabCycleShowsReading") &&
                               moduleConfig->isKeyTrue("TabCycleShowsReading");
+  m_cfgPhraseCompletionGhostText =
+      !moduleConfig->hasKey("PhraseCompletionGhostText") ||
+      moduleConfig->isKeyTrue("PhraseCompletionGhostText");
   m_cfgOptionKeyTypesDigits = !moduleConfig->hasKey("OptionKeyTypesDigits") ||
                               moduleConfig->isKeyTrue("OptionKeyTypesDigits");
   m_cfgAutoPairBrackets = !moduleConfig->hasKey("AutoPairBrackets") ||

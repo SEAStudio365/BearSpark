@@ -52,6 +52,8 @@ class PVTextBuffer : public OVTextBuffer {
   virtual const vector<string>& codePoints() const;
   virtual void setComposedCommittedText(const string& text);
   virtual const string toolTipText() const;
+  virtual void setGhostText(const string& text) { m_ghostText = text; }
+  virtual const string ghostText() const { return m_ghostText; }
 
  public:
   PVTextBuffer();
@@ -98,6 +100,7 @@ class PVTextBuffer : public OVTextBuffer {
   OVTextBuffer::RangePair m_highlightMark;
   vector<OVTextBuffer::RangePair> m_wordSegments;
   string m_toolTip;
+  string m_ghostText;
   string m_composedCommittedText;
   vector<string> m_composedCommittedTextSegments;
   OVTextBuffer::ReadingTextStyle m_readingTextStyle;
@@ -164,6 +167,7 @@ inline void PVTextBuffer::clear() {
   m_codePoints.clear();
   m_wordSegments.clear();
   m_toolTip = "";
+  m_ghostText.clear();
   m_readingTextStyle = Horizontal;
 
   // we don't clear m_composedCommittedText here because: the use case might be

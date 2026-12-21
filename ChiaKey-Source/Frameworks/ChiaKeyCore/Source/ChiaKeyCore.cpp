@@ -144,6 +144,8 @@ void ApplyConfig(const EngineConfig& source, OVKeyValueMap* target) {
   target->setKeyBoolValue("ShowRareCharacters", source.showRareCharacters);
   target->setKeyBoolValue("ShowAccessoryRow", source.showAccessoryRow);
   target->setKeyBoolValue("TabCycleShowsReading", source.tabCycleShowsReading);
+  target->setKeyBoolValue("PhraseCompletionGhostText",
+                          source.phraseCompletionGhostText);
   target->setKeyBoolValue("OptionKeyTypesDigits", source.optionKeyTypesDigits);
   target->setKeyBoolValue("AutoPairBrackets", source.autoPairBrackets);
   target->setKeyBoolValue("AutoSpaceBetweenChineseAndEnglish",
@@ -740,6 +742,7 @@ class Engine::Impl {
     EngineState state;
     state.readingText = readingText->composedText();
     state.composingText = composingText->composedText();
+    state.ghostText = composingText->ghostText();
     state.committedText = readingText->composedCommittedText() +
                           composingText->composedCommittedText();
 

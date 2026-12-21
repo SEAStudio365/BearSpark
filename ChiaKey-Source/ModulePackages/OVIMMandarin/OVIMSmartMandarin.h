@@ -1227,6 +1227,13 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   void refreshPhraseCompletion(OVTextBuffer* composingText,
                                OVCandidateService* candidateService,
                                OVLoaderService* loaderService);
+  bool acceptCompletionAt(size_t index, OVTextBuffer* readingText,
+                          OVTextBuffer* composingText,
+                          OVLoaderService* loaderService);
+  // the gray-text keys: Right takes, Shift+Tab cycles, Esc dismisses
+  bool handleGhostCompletionKey(OVKey* key, OVTextBuffer* readingText,
+                                OVTextBuffer* composingText,
+                                OVLoaderService* loaderService);
 #if CHIAKEY_TYPING_LOGS
   bool updateTypingRepairSink(OVLoaderService* loaderService);
   void updateSentenceLogSink(OVLoaderService* loaderService);
@@ -1287,6 +1294,7 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   vector<PhraseCompletion> m_completions;
   bool m_phraseCompletionEnabled = false;
   bool m_completionShiftCyclePending = false;
+  size_t m_completionIndex = 0;
   string m_completionDismissedText;
   // a lone ` waiting for the key it turns into full-width punctuation
   bool m_backtickPending = false;
@@ -1413,6 +1421,10 @@ class OVIMSmartMandarin : public OVInputMethod {
   bool m_cfgShowAccessoryRow;
   // On, Tab shows the block's reading (ㄇㄛ) before its other candidates.
   bool m_cfgTabCycleShowsReading;
+  // BearSpark (Mac): a phrase completion is drawn as gray text after the
+  // composing text and taken with Right, leaving Tab to the Tab cycle; off,
+  // it is the horizontal panel taken with Tab, as ChiaKey has it.
+  bool m_cfgPhraseCompletionGhostText;
   // On, Option with a top-row digit types the digit (with Shift, the symbol
   // above it) instead of the keyboard layout's Option character.
   bool m_cfgOptionKeyTypesDigits;

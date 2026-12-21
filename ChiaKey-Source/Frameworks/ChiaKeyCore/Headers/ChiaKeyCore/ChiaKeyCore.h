@@ -79,6 +79,9 @@ struct EngineConfig {
   bool showAccessoryRow = true;
   // On, Tab shows the block's reading before its other candidates.
   bool tabCycleShowsReading = false;
+  // BearSpark (Mac): a phrase completion is gray text after the composing
+  // text (snapshot's ghostText), taken with Right; off, the horizontal panel.
+  bool phraseCompletionGhostText = false;
   // On, Option with a top-row digit types the digit (Shift: its symbol).
   bool optionKeyTypesDigits = true;
   // On, a closing bracket key closes the bracket still open (【 then ] is 】).
@@ -125,6 +128,8 @@ struct CandidateState {
 struct EngineState {
   std::string readingText;
   std::string composingText;
+  // a suggestion to draw after composingText; never part of it
+  std::string ghostText;
   std::string committedText;
   std::vector<std::string> committedTextSegments;
   std::size_t cursorPosition = 0;

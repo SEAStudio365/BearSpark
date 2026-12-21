@@ -82,6 +82,10 @@ class OVTextBuffer : public OVBase {
   virtual size_t cursorPosition() const = 0;
   virtual void showToolTip(const string& text) = 0;
   virtual void clearToolTip() = 0;
+  // A suggestion the loader may draw in gray after the composing text; it is
+  // not part of the text and is never committed. Optional.
+  virtual void setGhostText(const string& text) {}
+  virtual const string ghostText() const { return string(); }
 
   // implementation details: composing buffer might support this, but reading
   // buffer doesn't

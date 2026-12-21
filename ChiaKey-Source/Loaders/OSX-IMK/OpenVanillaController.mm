@@ -14,6 +14,211 @@
 
 #if (MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_5)
 #import "CVKeyboardHelper.h"
+
+#import "ChiaKeyDevLog.h"
+
+// BearSpark: a phrase completion drawn as gray text just after the composing
+// text. Clients ignore colour in marked text, so it is a window of our own:
+// borderless, transparent, never key, never hit by the mouse.
+static NSPanel *CVGhostPanel = nil;
+static NSTextField *CVGhostLabel = nil;
+
+static void CVHideGhostText(void) { [CVGhostPanel orderOut:nil]; }
+
+static BOOL CVClientIsChromium(id client) {
+  if (![client respondsToSelector:@selector(bundleIdentifier)]) return NO;
+  NSString *bundle = [client bundleIdentifier];
+  static NSSet *chromium = nil;
+  if (!chromium)
+    chromium = [[NSSet alloc]
+        initWithObjects:@"com.google.Chrome", @"com.google.Chrome.beta",
+                        @"com.google.Chrome.dev", @"com.google.Chrome.canary",
+                        @"org.chromium.Chromium", @"com.microsoft.edgemac",
+                        @"com.brave.Browser", @"company.thebrowser.Browser",
+                        @"com.vivaldi.Vivaldi", @"com.operasoftware.Opera",
+                        nil];
+  return bundle && [chromium containsObject:bundle];
+}
+
+static void CVPlaceGhostText(id client, NSString *composing, NSString *ghost) {
+  NSUInteger length = [composing length];
+  if (!client || !length || ![ghost length]) {
+    CVHideGhostText();
+    return;
+  }
+  NSRange last = [composing rangeOfComposedCharacterSequenceAtIndex:length - 1];
+  NSRect lineRect = NSZeroRect;
+  NSDictionary *attributes =
+      [client attributesForCharacterIndex:last.location
+                      lineHeightRectangle:&lineRect];
+  if (lineRect.size.height <= 0) {
+    CVHideGhostText();
+    return;
+  }
+  NSFont *clientFont = [attributes objectForKey:NSFontAttributeName];
+  // Helvetica 12 is what a client reports when it reports nothing real;
+  // the line height is a better guess at its size then.
+  if (clientFont && [[clientFont fontName] isEqualToString:@"Helvetica"] &&
+      fabs([clientFont pointSize] - 12.0) < 0.1)
+    clientFont = nil;
+  CGFloat size = clientFont ? [clientFont pointSize]
+                            : MAX(10.0, round(lineRect.size.height / 1.3));
+  NSFont *font = [NSFont systemFontOfSize:size];
+
+  // the right edge of the last character: asked of the client where it can
+  // say, measured where it cannot
+  CGFloat x = 0;
+  NSRect asked = NSZeroRect;
+  NSRange marked = [client markedRange];
+  if (marked.location != NSNotFound &&
+      [client respondsToSelector:@selector(firstRectForCharacterRange:
+                                                          actualRange:)]) {
+    NSRect rect = [client
+        firstRectForCharacterRange:NSMakeRange(marked.location + last.location,
+                                               last.length)
+                       actualRange:NULL];
+    asked = rect;
+    if (rect.size.width > 0 &&
+        fabs(NSMinY(rect) - NSMinY(lineRect)) < MAX(lineRect.size.height, 4.0))
+      x = NSMaxX(rect);
+  }
+  // the caret just after the last character, where the client can say: it
+  // is the right edge itself, with nothing to measure. Chrome, for one, puts
+  // index 0 of a one-character marked text a little to its left, so the
+  // left edge plus a width lands on the character.
+  NSRect endRect = NSZeroRect;
+  if (x <= 0) {
+    [client attributesForCharacterIndex:length lineHeightRectangle:&endRect];
+    if (endRect.size.height > 0 &&
+        fabs(NSMinY(endRect) - NSMinY(lineRect)) < 0.5 &&
+        NSMinX(endRect) > NSMinX(lineRect) + 0.5 &&
+        NSMinX(endRect) - NSMinX(lineRect) < 4 * size)
+      x = NSMinX(endRect);
+  }
+  const BOOL measured = x <= 0;
+  BOOL anchored = NO;
+  if (x <= 0) {
+    // Some clients (Rex, for one) give the same caret for every index: the
+    // start of the marked text. Then the whole composing text is measured
+    // from there, not just the last character.
+    NSRange measureRange = last;
+    if (last.location > 0) {
+      NSRect firstRect = NSZeroRect;
+      [client attributesForCharacterIndex:0 lineHeightRectangle:&firstRect];
+      if (fabs(NSMinX(firstRect) - NSMinX(lineRect)) < 0.5 &&
+          fabs(NSMinY(firstRect) - NSMinY(lineRect)) < 0.5) {
+        anchored = YES;
+        measureRange = NSMakeRange(0, NSMaxRange(last));
+      }
+    }
+    NSFont *measureFont =
+        clientFont ? clientFont
+                   : [NSFont monospacedSystemFontOfSize:size
+                                                 weight:NSFontWeightRegular];
+    // a wide character takes two cells in a monospaced client: never measure
+    // it narrower than that, as too far right only leaves a gap while too
+    // far left covers the text
+    NSDictionary *measure =
+        [NSDictionary dictionaryWithObject:measureFont
+                                    forKey:NSFontAttributeName];
+    CGFloat cell = [@"0" sizeWithAttributes:measure].width;
+    CGFloat width = 0;
+    NSUInteger i = measureRange.location;
+    while (i < NSMaxRange(measureRange)) {
+      NSRange r = [composing rangeOfComposedCharacterSequenceAtIndex:i];
+      NSString *piece = [composing substringWithRange:r];
+      CGFloat w = [piece sizeWithAttributes:measure].width;
+      UTF32Char c = 0;
+      [piece getBytes:&c maxLength:sizeof(c) usedLength:NULL
+             encoding:NSUTF32LittleEndianStringEncoding options:0
+                range:NSMakeRange(0, [piece length]) remainingRange:NULL];
+      if (c >= 0x1100) w = MAX(w, 2 * cell);
+      width += w;
+      i = NSMaxRange(r);
+    }
+    x = NSMinX(lineRect) + width;
+    // Chromium answers with its caret as it was one key ago. From the second
+    // character on that is the last character's left edge, as wanted; for
+    // the first one in an empty field it is the caret before typing, which
+    // sits a character to the left in the omnibox.
+    if (marked.location == 0 && length == NSMaxRange(last) &&
+        last.location == 0 && CVClientIsChromium(client))
+      x += width;
+  }
+
+  if (!CVGhostPanel) {
+    CVGhostPanel = [[NSPanel alloc]
+        initWithContentRect:NSMakeRect(0, 0, 10, 10)
+                  styleMask:NSWindowStyleMaskBorderless |
+                            NSWindowStyleMaskNonactivatingPanel
+                    backing:NSBackingStoreBuffered
+                      defer:YES];
+    [CVGhostPanel setOpaque:NO];
+    [CVGhostPanel setBackgroundColor:[NSColor clearColor]];
+    [CVGhostPanel setHasShadow:NO];
+    [CVGhostPanel setIgnoresMouseEvents:YES];
+    [CVGhostPanel setLevel:kCGPopUpMenuWindowLevel];
+    [CVGhostPanel setHidesOnDeactivate:NO];
+    [CVGhostPanel
+        setCollectionBehavior:NSWindowCollectionBehaviorCanJoinAllSpaces |
+                              NSWindowCollectionBehaviorFullScreenAuxiliary];
+    CVGhostLabel = [[NSTextField alloc] initWithFrame:NSZeroRect];
+    [CVGhostLabel setBezeled:NO];
+    [CVGhostLabel setBordered:NO];
+    [CVGhostLabel setDrawsBackground:NO];
+    [CVGhostLabel setEditable:NO];
+    [CVGhostLabel setSelectable:NO];
+    [[CVGhostPanel contentView] addSubview:CVGhostLabel];
+  }
+
+  NSColor *gray = [NSColor colorWithWhite:0.55 alpha:0.9];
+  NSMutableAttributedString *text = [[[NSMutableAttributedString alloc]
+      initWithString:ghost
+          attributes:[NSDictionary dictionaryWithObjectsAndKeys:
+                                       font, NSFontAttributeName, gray,
+                                       NSForegroundColorAttributeName, nil]]
+      autorelease];
+  // a hint at the key that takes it
+  [text appendAttributedString:
+            [[[NSAttributedString alloc]
+                initWithString:@" →"
+                    attributes:[NSDictionary
+                                   dictionaryWithObjectsAndKeys:
+                                       [NSFont systemFontOfSize:size * 0.7],
+                                       NSFontAttributeName,
+                                       [gray colorWithAlphaComponent:0.6],
+                                       NSForegroundColorAttributeName, nil]]
+                autorelease]];
+  [CVGhostLabel setAttributedStringValue:text];
+  NSSize textSize = [text size];
+  NSSize frameSize =
+      NSMakeSize(ceil(textSize.width) + 6, ceil(textSize.height));
+  [CVGhostLabel setFrame:NSMakeRect(0, 0, frameSize.width, frameSize.height)];
+  CGFloat y = NSMinY(lineRect) + (lineRect.size.height - frameSize.height) / 2;
+  [CVGhostPanel setFrame:NSMakeRect(x, y, frameSize.width, frameSize.height)
+                 display:YES];
+  [CVGhostPanel orderFront:nil];
+  CHIAKEY_DEV_LOG(
+      "ghost: client=%{public}@ length=%lu last=(%lu,%lu) "
+      "line=(%.1f,%.1f %.1fx%.1f) font=%{public}@ %.1f "
+      "marked=(%ld,%lu) asked=(%.1f,%.1f %.1fx%.1f) measured=%d anchored=%d "
+      "end=(%.1f,%.1f) x=%.1f",
+      [client respondsToSelector:@selector(bundleIdentifier)]
+          ? [client bundleIdentifier]
+          : @"?",
+      (unsigned long)length, (unsigned long)last.location,
+      (unsigned long)last.length, NSMinX(lineRect), NSMinY(lineRect),
+      lineRect.size.width, lineRect.size.height,
+      clientFont ? [clientFont fontName] : @"-", (double)size,
+      marked.location == NSNotFound ? -1L : (long)marked.location,
+      (unsigned long)marked.length, NSMinX(asked), NSMinY(asked),
+      asked.size.width, asked.size.height, (int)measured, (int)anchored,
+      NSMinX(endRect), NSMinY(endRect), (double)x);
+}
+
+static void CVShowGhostText(id client, NSString *composing, NSString *ghost) {
+  CVPlaceGhostText(client, composing, ghost);
+}
 #endif
 
 #import "LFUtilities.h"
@@ -468,6 +673,7 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
 
   [[applicationController loadedTooltipController] hide];
   [[applicationController loadedSearchController] hide];
+  CVHideGhostText();
 
   PVLoaderService *loaderService = [OpenVanillaLoader sharedLoaderService];
   loaderService->setPrompt("");
@@ -799,6 +1005,7 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
   [[applicationController loadedSymbolController] temporaryHide];
   [[applicationController loadedTooltipController] hide];
   [[applicationController loadedSearchController] hide];
+  CVHideGhostText();
   // Outlives a reload (only shutDown deletes it), so this needs no gate.
   PVLoaderService *loaderService = [OpenVanillaLoader sharedLoaderService];
   if (loaderService) {
@@ -1152,6 +1359,17 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
     _context->composingText()->clearToolTip();
   } else {
     [[appDelegate loadedTooltipController] hide];
+  }
+
+  {
+    const string ghost = _context->composingText()->ghostText();
+    if (!promptText.size() && ghost.size() &&
+        !oneDimensionalPanel->isVisible() && !plainTextPanel->isVisible() &&
+        !_context->composingText()->isEmpty())
+      CVShowGhostText(sender, _composingBuffer,
+                      [NSString stringWithUTF8String:ghost.c_str()]);
+    else
+      CVHideGhostText();
   }
 
   if (loaderService->shouldBeep()) {
@@ -1634,6 +1852,7 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
   //	[[[NSApp delegate] plainTextCandidateController] hideTextWindow];
   [[applicationController loadedTooltipController] hide];
   [[applicationController loadedSearchController] hide];
+  CVHideGhostText();
 }
 - (void)switchInputMethodAction:(id)sender {
   // The menu is built from loader state and is empty while the loader is
