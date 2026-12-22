@@ -241,3 +241,23 @@
 "%@ characters spoken" = "說了 %@ 字";
 "Nothing yet: hold the voice input key and speak to start counting." = "還沒有紀錄：按住語音輸入鍵說話，就會開始計算。";
 "%@ times in all, %@ seconds a time on average; you speak about %@ characters a minute, %@ times as fast as typing." = "累計用了 %@ 次，平均每次說 %@ 秒。你每分鐘大約說 %@ 字，是打字的 %@ 倍。";
+
+/* Voice model */
+"Download" = "下載";
+"Delete" = "刪除";
+"Downloading: %@ of %@." = "下載中：%@／%@。";
+"Getting the file list." = "正在取得檔案清單。";
+"Checking and installing." = "正在檢查並安裝。";
+"Installed, version %@; %@ on this Mac." = "已安裝 %@ 版，在這台 Mac 上佔用 %@。";
+"Installed (a local copy)%@; %@ on this Mac." = "已安裝（本機複本）%@，在這台 Mac 上佔用 %@。";
+"Download failed: %@ Try again to go on from where it stopped." = "下載失敗：%@再按一次下載，會從中斷的地方繼續。";
+"it needs about 3 GB free, and this Mac has %@." = "需要約 3 GB 的空間，這台 Mac 只剩 %@。";
+"the file list could not be read." = "讀不到檔案清單。";
+"%@ arrived damaged." = "%@ 下載後檔案有損壞。";
+"the server answered %ld." = "伺服器回應 %ld。";
+"%@ could not be unzipped." = "%@ 無法解壓縮。";
+"Delete the voice model?" = "要刪除語音模型嗎？";
+"Voice input stops working until it is downloaded again." = "刪除後要重新下載，語音輸入才能再使用。";
+"Model download" = "模型下載";
+"Model 1" = "模型一";
+"Speech recognition with punctuation. About 1.2 GB to download; after that, everything runs on this Mac." = "語音辨識，含標點。下載約 1.2 GB，之後全部在這台 Mac 上執行。";

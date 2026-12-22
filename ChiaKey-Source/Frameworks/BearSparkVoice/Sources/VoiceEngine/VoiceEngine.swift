@@ -1,3 +1,4 @@
+import CoreML
 import Foundation
 
 /// Speech to BearSpark text: 16 kHz mono audio in, punctuated Traditional
@@ -37,6 +38,21 @@ public final class VoiceEngine {
     }
 
     public static let sampleRate = Double(Fbank.sampleRate)
+
+    /// The downloaded models come as .mlpackage, compiled here on first use
+    /// (about 2.5 s for all three): a compiled model need not match this
+    /// system's Core ML. Each package is removed once compiled.
+    public static func compilePackages(in models: URL) throws {
+        let fm = FileManager.default
+        let packages = (try? fm.contentsOfDirectory(at: models, includingPropertiesForKeys: nil)) ?? []
+        for package in packages where package.pathExtension == "mlpackage" {
+            let target = package.deletingPathExtension().appendingPathExtension("mlmodelc")
+            let compiled = try MLModel.compileModel(at: package)
+            try? fm.removeItem(at: target)
+            try fm.moveItem(at: compiled, to: target)
+            try fm.removeItem(at: package)
+        }
+    }
 
     private let fbank = Fbank()
     private let cmvn: CMVN

@@ -211,3 +211,23 @@
 "%@ characters spoken" = "说了 %@ 字";
 "Nothing yet: hold the voice input key and speak to start counting." = "还没有记录：按住语音输入键说话，就会开始计算。";
 "%@ times in all, %@ seconds a time on average; you speak about %@ characters a minute, %@ times as fast as typing." = "累计用了 %@ 次，平均每次说 %@ 秒。你每分钟大约说 %@ 字，是打字的 %@ 倍。";
+
+/* Voice model */
+"Download" = "下载";
+"Delete" = "删除";
+"Downloading: %@ of %@." = "下载中：%@／%@。";
+"Getting the file list." = "正在获取文件列表。";
+"Checking and installing." = "正在检查并安装。";
+"Installed, version %@; %@ on this Mac." = "已安装 %@ 版，在这台 Mac 上占用 %@。";
+"Installed (a local copy)%@; %@ on this Mac." = "已安装（本机副本）%@，在这台 Mac 上占用 %@。";
+"Download failed: %@ Try again to go on from where it stopped." = "下载失败：%@再按一次下载，会从中断的地方继续。";
+"it needs about 3 GB free, and this Mac has %@." = "需要约 3 GB 的空间，这台 Mac 只剩 %@。";
+"the file list could not be read." = "读不到文件列表。";
+"%@ arrived damaged." = "%@ 下载后文件已损坏。";
+"the server answered %ld." = "服务器响应 %ld。";
+"%@ could not be unzipped." = "%@ 无法解压缩。";
+"Delete the voice model?" = "要删除语音模型吗？";
+"Voice input stops working until it is downloaded again." = "删除后需要重新下载，语音输入才能再使用。";
+"Model download" = "模型下载";
+"Model 1" = "模型一";
+"Speech recognition with punctuation. About 1.2 GB to download; after that, everything runs on this Mac." = "语音识别，含标点。下载约 1.2 GB，之后全部在这台 Mac 上运行。";

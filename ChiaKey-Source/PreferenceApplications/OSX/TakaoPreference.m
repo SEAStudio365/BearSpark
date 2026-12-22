@@ -198,6 +198,11 @@ static NSMutableArray *TakaoSliderValueLabels = nil;
            selector:@selector(refresh)
                name:NSApplicationDidBecomeActiveNotification
              object:nil];
+    [[NSNotificationCenter defaultCenter]
+        addObserver:self
+           selector:@selector(_voicePaneDidResize:)
+               name:TakaoVoicePaneDidResizeNotification
+             object:_voiceView];
   }
 
   // No toolbar: the panes share a header of their own drawn under a clear
@@ -932,6 +937,13 @@ static NSView *TakaoNibWideContent(NSArray *wides, NSView *pane) {
     [[_tabUnderlines objectAtIndex:i]
         setFillColor:selected ? TakaoFormAccentColor() : [NSColor clearColor]];
   }
+}
+
+// The model's status took another line, or gave one back.
+- (void)_voicePaneDidResize:(NSNotification *)notification {
+  if (_activePaneView == _voiceView ||
+      [[_paneScrollViews objectForKey:_voiceView] isEqual:_activePaneView])
+    [self setActiveView:_voiceView animate:NO];
 }
 
 - (void)_tabClicked:(NSButton *)sender {

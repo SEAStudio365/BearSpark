@@ -1,7 +1,100 @@
 #import "TakaoVoice.h"
 
+#import <CommonCrypto/CommonDigest.h>
+
 #import "TakaoForm.h"
 #import "TakaoHelper.h"
+
+NSString *const TakaoVoicePaneDidResizeNotification =
+    @"TakaoVoicePaneDidResizeNotification";
+
+// Where the model comes from: SEAStudio's Core ML conversion of
+// FireRedASR2-AED and FireRedPunc. manifest.json there lists every file with
+// its size and SHA-256.
+static NSString *const TakaoVoiceModelURL =
+    @"https://huggingface.co/SEAStudio/FireRedASR2-AED-CoreML/resolve/main/";
+
+enum {
+  TakaoVoiceModelMissing,
+  TakaoVoiceModelDownloading,
+  TakaoVoiceModelInstalling,
+  TakaoVoiceModelInstalled,
+  TakaoVoiceModelFailed,
+};
+
+static NSString *TakaoVoiceDirectory(NSString *name) {
+  NSString *support = [NSSearchPathForDirectoriesInDomains(
+      NSApplicationSupportDirectory, NSUserDomainMask, YES) firstObject];
+  NSString *voice = [support stringByAppendingPathComponent:@"BearSpark/Voice"];
+  return name ? [voice stringByAppendingPathComponent:name] : voice;
+}
+
+// What the engine needs: each model compiled, or still a package the helper
+// compiles on loading, and the three text files.
+static BOOL TakaoVoiceModelPresent(void) {
+  NSString *models = TakaoVoiceDirectory(@"Models");
+  NSFileManager *fm = [NSFileManager defaultManager];
+  for (NSString *name in @[ @"FireRedEncoder", @"FireRedDecoder", @"FireRedPunc" ]) {
+    NSString *base = [models stringByAppendingPathComponent:name];
+    if (![fm fileExistsAtPath:[base stringByAppendingPathExtension:@"mlmodelc"]] &&
+        ![fm fileExistsAtPath:[base stringByAppendingPathExtension:@"mlpackage"]])
+      return NO;
+  }
+  for (NSString *name in @[ @"dict.txt", @"cmvn.txt", @"punc-vocab.txt" ])
+    if (![fm fileExistsAtPath:[models stringByAppendingPathComponent:name]])
+      return NO;
+  return YES;
+}
+
+static long long TakaoVoiceDirectorySize(NSString *path) {
+  path = [path stringByResolvingSymlinksInPath];
+  long long total = 0;
+  NSDirectoryEnumerator *e = [[NSFileManager defaultManager] enumeratorAtPath:path];
+  for (NSString *each in e) total += [[e fileAttributes] fileSize];
+  return total;
+}
+
+static NSString *TakaoVoiceBytes(long long bytes) {
+  return [NSByteCountFormatter stringFromByteCount:bytes
+                                        countStyle:NSByteCountFormatterCountStyleFile];
+}
+
+static NSString *TakaoVoiceSHA256(NSString *path) {
+  NSFileHandle *file = [NSFileHandle fileHandleForReadingAtPath:path];
+  if (!file) return nil;
+  CC_SHA256_CTX context;
+  CC_SHA256_Init(&context);
+  for (;;) {
+    NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+    NSData *chunk = [file readDataOfLength:4 << 20];
+    NSUInteger length = [chunk length];
+    if (length) CC_SHA256_Update(&context, [chunk bytes], (CC_LONG)length);
+    [pool drain];
+    if (!length) break;
+  }
+  [file closeFile];
+  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+  CC_SHA256_Final(digest, &context);
+  NSMutableString *hex = [NSMutableString string];
+  for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++)
+    [hex appendFormat:@"%02x", digest[i]];
+  return hex;
+}
+
+// Tells the running helper (BearSparkVoice, beside this app in the input
+// method's SharedSupport) to load the models again.
+static void TakaoVoiceTellHelperToReload(void) {
+  NSString *outer = [[[[NSBundle mainBundle] bundlePath]
+      stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
+  outer = [outer stringByDeletingLastPathComponent];
+  NSString *identifier = [[NSBundle bundleWithPath:outer] bundleIdentifier];
+  if (!identifier) return;
+  CFMessagePortRef port = CFMessagePortCreateRemote(
+      NULL, (CFStringRef)[identifier stringByAppendingString:@".voice"]);
+  if (!port) return;  // not running: it loads them when it starts
+  CFMessagePortSendRequest(port, 5 /* reload */, NULL, 1, 0, NULL, NULL);
+  CFRelease(port);
+}
 
 // Typing speed the time saved is measured against, in characters a minute;
 // EasyType uses the same.
@@ -44,6 +137,14 @@ static NSString *TakaoVoiceNumber(double value) {
 @implementation TakaoVoice
 
 - (void)dealloc {
+  [_session invalidateAndCancel];
+  [_session release];
+  [_manifestData release];
+  [_files release];
+  [_modelError release];
+  [_modelStatus release];
+  [_modelButton release];
+  [_modelProgress release];
   [_view release];
   [_cardValues release];
   [_cardDetails release];
@@ -121,6 +222,8 @@ static NSString *TakaoVoiceNumber(double value) {
                              @"time spent speaking and waiting for the text. "
                              @"Only counts are kept, never what you said."))];
   [rows addObject:[self _statsBlock]];
+  [rows addObject:TakaoFormHeading(LFLSTR(@"Model download"))];
+  [rows addObject:[self _modelRow]];
   [rows addObject:TakaoFormHeading(LFLSTR(@"Settings"))];
   [rows addObjectsFromArray:settingRows];
   [rows addObject:TakaoFormRow(LFLSTR(@"Reset statistics"),
@@ -131,6 +234,377 @@ static NSString *TakaoVoiceNumber(double value) {
   [self refresh];
   TakaoFormInstall(_view, rows);
   return self;
+}
+
+#pragma mark The model
+
+- (NSView *)_modelRow {
+  _modelButton = [[NSButton buttonWithTitle:LFLSTR(@"Download")
+                                     target:self
+                                     action:@selector(modelAction:)] retain];
+  _modelProgress = [[NSProgressIndicator alloc] init];
+  [_modelProgress setStyle:NSProgressIndicatorStyleBar];
+  [_modelProgress setIndeterminate:NO];
+  [_modelProgress setMinValue:0];
+  [_modelProgress setMaxValue:1];
+  [_modelProgress setHidden:YES];
+  [[[_modelProgress widthAnchor] constraintEqualToConstant:110] setActive:YES];
+
+  // The row makes its own note label; a mark finds it to keep it current.
+  NSString *mark = @"\u2063";
+  // Models are offered by number, not by name: Model 1, Model 2 and on.
+  NSView *row = TakaoFormRowWithContent(LFLSTR(@"Model 1"), mark,
+                                        @[ _modelProgress, _modelButton ], nil);
+  NSMutableArray *views = [NSMutableArray arrayWithObject:row];
+  while ([views count] && !_modelStatus) {
+    NSView *view = [views objectAtIndex:0];
+    [views removeObjectAtIndex:0];
+    if ([view isKindOfClass:[NSTextField class]] &&
+        [[(NSTextField *)view stringValue] isEqualToString:mark])
+      _modelStatus = [(NSTextField *)view retain];
+    [views addObjectsFromArray:[view subviews]];
+  }
+  [self _refreshModel];
+  return row;
+}
+
+- (void)_refreshModel {
+  if (_modelState != TakaoVoiceModelDownloading &&
+      _modelState != TakaoVoiceModelInstalling &&
+      _modelState != TakaoVoiceModelFailed)
+    _modelState = TakaoVoiceModelPresent() ? TakaoVoiceModelInstalled
+                                           : TakaoVoiceModelMissing;
+  NSString *status = nil, *button = nil;
+  BOOL busy = NO;
+  switch (_modelState) {
+    case TakaoVoiceModelMissing:
+      status = LFLSTR(@"Speech recognition with punctuation. About 1.2 GB "
+                      @"to download; after that, everything runs on this "
+                      @"Mac.");
+      button = LFLSTR(@"Download");
+      break;
+    case TakaoVoiceModelDownloading:
+      status = _bytesTotal
+          ? [NSString stringWithFormat:LFLSTR(@"Downloading: %@ of %@."),
+                                       TakaoVoiceBytes(_bytesDone + _taskBytes),
+                                       TakaoVoiceBytes(_bytesTotal)]
+          : LFLSTR(@"Getting the file list.");
+      button = LFLSTR(@"Cancel");
+      [_modelProgress setDoubleValue:_bytesTotal
+          ? (double)(_bytesDone + _taskBytes) / _bytesTotal : 0];
+      break;
+    case TakaoVoiceModelInstalling:
+      status = LFLSTR(@"Checking and installing.");
+      busy = YES;
+      break;
+    case TakaoVoiceModelInstalled: {
+      NSString *models = TakaoVoiceDirectory(@"Models");
+      NSDictionary *manifest = [NSJSONSerialization
+          JSONObjectWithData:[NSData dataWithContentsOfFile:
+              [models stringByAppendingPathComponent:@"manifest.json"]]
+              ?: [NSData data]
+                     options:0
+                       error:NULL];
+      NSString *version = [manifest isKindOfClass:[NSDictionary class]]
+          ? [manifest objectForKey:@"version"] : nil;
+      status = [NSString stringWithFormat:
+          version ? LFLSTR(@"Installed, version %@; %@ on this Mac.")
+                  : LFLSTR(@"Installed (a local copy)%@; %@ on this Mac."),
+          version ? version : @"", TakaoVoiceBytes(TakaoVoiceDirectorySize(models))];
+      button = LFLSTR(@"Delete");
+      break;
+    }
+    case TakaoVoiceModelFailed:
+      status = [NSString stringWithFormat:
+          LFLSTR(@"Download failed: %@ Try again to go on from where it "
+                 @"stopped."), _modelError ? _modelError : @""];
+      button = LFLSTR(@"Download");
+      break;
+  }
+  [_modelStatus setStringValue:status];
+  [_modelProgress setHidden:_modelState != TakaoVoiceModelDownloading];
+  [_modelButton setHidden:busy];
+  if (button) [_modelButton setTitle:button];
+  [self _refit];
+}
+
+// A longer status may need another line; the window follows the pane.
+- (void)_refit {
+  NSView *stack = [[_view subviews] firstObject];
+  if (!stack) return;
+  [_view layoutSubtreeIfNeeded];
+  CGFloat height = ceil([stack fittingSize].height);
+  if (fabs(height - NSHeight([_view frame])) < 1) return;
+  [_view setFrameSize:NSMakeSize(TakaoFormPaneWidth, height)];
+  [[NSNotificationCenter defaultCenter]
+      postNotificationName:TakaoVoicePaneDidResizeNotification
+                    object:_view];
+}
+
+- (void)_fail:(NSString *)message {
+  [_session invalidateAndCancel];
+  [_session release];
+  _session = nil;
+  [_modelError release];
+  _modelError = [message copy];
+  _modelState = TakaoVoiceModelFailed;
+  [self _refreshModel];
+}
+
+- (IBAction)modelAction:(id)sender {
+  switch (_modelState) {
+    case TakaoVoiceModelDownloading:
+      [_session invalidateAndCancel];
+      [_session release];
+      _session = nil;
+      _modelState = TakaoVoiceModelMissing;
+      [self _refreshModel];
+      break;
+    case TakaoVoiceModelInstalled:
+      [self _confirmDelete];
+      break;
+    case TakaoVoiceModelMissing:
+    case TakaoVoiceModelFailed:
+      [self _startDownload];
+      break;
+  }
+}
+
+- (void)_startDownload {
+  // The zips, then what they unzip to, side by side for a moment.
+  NSDictionary *volume = [[NSURL fileURLWithPath:NSHomeDirectory()]
+      resourceValuesForKeys:@[ NSURLVolumeAvailableCapacityForImportantUsageKey ]
+                      error:NULL];
+  long long free = [[volume objectForKey:
+      NSURLVolumeAvailableCapacityForImportantUsageKey] longLongValue];
+  if (free && free < 3000000000LL) {
+    [self _fail:[NSString stringWithFormat:
+        LFLSTR(@"it needs about 3 GB free, and this Mac has %@."),
+        TakaoVoiceBytes(free)]];
+    return;
+  }
+  [[NSFileManager defaultManager] createDirectoryAtPath:TakaoVoiceDirectory(@"Download")
+                            withIntermediateDirectories:YES
+                                             attributes:nil
+                                                  error:NULL];
+  _modelState = TakaoVoiceModelDownloading;
+  _bytesDone = _bytesTotal = _taskBytes = 0;
+  _fileIndex = 0;
+  [self _refreshModel];
+
+  _session = [[NSURLSession
+      sessionWithConfiguration:[NSURLSessionConfiguration defaultSessionConfiguration]
+                      delegate:self
+                 delegateQueue:[NSOperationQueue mainQueue]] retain];
+  NSURL *url = [NSURL URLWithString:[TakaoVoiceModelURL
+                                        stringByAppendingString:@"manifest.json"]];
+  NSURLSession *session = _session;
+  [[_session dataTaskWithURL:url
+           completionHandler:^(NSData *data, NSURLResponse *response,
+                               NSError *error) {
+             if (session != _session) return;  // cancelled meanwhile
+             NSDictionary *manifest = data
+                 ? [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]
+                 : nil;
+             NSArray *files = [manifest isKindOfClass:[NSDictionary class]]
+                 ? [manifest objectForKey:@"files"] : nil;
+             if (![files isKindOfClass:[NSArray class]] || ![files count]) {
+               [self _fail:error ? [error localizedDescription]
+                                 : LFLSTR(@"the file list could not be read.")];
+               return;
+             }
+             [_manifestData release];
+             _manifestData = [data copy];
+             [_files release];
+             _files = [files retain];
+             for (NSDictionary *file in _files)
+               _bytesTotal += [[file objectForKey:@"size"] longLongValue];
+             [self _nextFile];
+           }] resume];
+}
+
+- (NSString *)_downloadPath:(NSDictionary *)file {
+  return [TakaoVoiceDirectory(@"Download")
+      stringByAppendingPathComponent:[[file objectForKey:@"name"] lastPathComponent]];
+}
+
+// Checks a downloaded file off the main thread, then goes on or stops.
+- (void)_verify:(NSDictionary *)file thenDownloadIfBad:(BOOL)retry {
+  NSString *path = [self _downloadPath:file];
+  NSURLSession *session = _session;
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSString *sha = TakaoVoiceSHA256(path);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (session != _session) return;
+      if ([sha isEqualToString:[file objectForKey:@"sha256"]]) {
+        _bytesDone += [[file objectForKey:@"size"] longLongValue];
+        _taskBytes = 0;
+        _fileIndex++;
+        [self _nextFile];
+      } else if (retry) {
+        [[NSFileManager defaultManager] removeItemAtPath:path error:NULL];
+        [self _download:file];
+      } else {
+        [[NSFileManager defaultManager] removeItemAtPath:path error:NULL];
+        [self _fail:[NSString stringWithFormat:
+            LFLSTR(@"%@ arrived damaged."), [file objectForKey:@"name"]]];
+      }
+    });
+  });
+}
+
+- (void)_download:(NSDictionary *)file {
+  NSURL *url = [NSURL URLWithString:[TakaoVoiceModelURL
+      stringByAppendingString:[file objectForKey:@"name"]]];
+  [[_session downloadTaskWithURL:url] resume];
+}
+
+- (void)_nextFile {
+  if (_fileIndex >= [_files count]) {
+    [self _install];
+    return;
+  }
+  NSDictionary *file = [_files objectAtIndex:_fileIndex];
+  NSString *path = [self _downloadPath:file];
+  NSDictionary *attributes =
+      [[NSFileManager defaultManager] attributesOfItemAtPath:path error:NULL];
+  // One finished before a cancel or a failure need not come again.
+  if ([attributes fileSize] == [[file objectForKey:@"size"] unsignedLongLongValue])
+    [self _verify:file thenDownloadIfBad:YES];
+  else
+    [self _download:file];
+  [self _refreshModel];
+}
+
+- (void)URLSession:(NSURLSession *)session
+                 downloadTask:(NSURLSessionDownloadTask *)task
+                 didWriteData:(int64_t)written
+            totalBytesWritten:(int64_t)totalWritten
+    totalBytesExpectedToWrite:(int64_t)expected {
+  if (session != _session) return;
+  _taskBytes = totalWritten;
+  [self _refreshModel];
+}
+
+- (void)URLSession:(NSURLSession *)session
+                 downloadTask:(NSURLSessionDownloadTask *)task
+    didFinishDownloadingToURL:(NSURL *)location {
+  if (session != _session || _fileIndex >= [_files count]) return;
+  NSDictionary *file = [_files objectAtIndex:_fileIndex];
+  NSInteger code = [(NSHTTPURLResponse *)[task response] statusCode];
+  if (code != 200) {
+    [self _fail:[NSString stringWithFormat:LFLSTR(@"the server answered %ld."),
+                                           (long)code]];
+    return;
+  }
+  // The file is gone once this returns: move it now.
+  NSString *path = [self _downloadPath:file];
+  [[NSFileManager defaultManager] removeItemAtPath:path error:NULL];
+  NSError *error = nil;
+  if (![[NSFileManager defaultManager] moveItemAtURL:location
+                                               toURL:[NSURL fileURLWithPath:path]
+                                               error:&error]) {
+    [self _fail:[error localizedDescription]];
+    return;
+  }
+  [self _verify:file thenDownloadIfBad:NO];
+}
+
+- (void)URLSession:(NSURLSession *)session
+                    task:(NSURLSessionTask *)task
+    didCompleteWithError:(NSError *)error {
+  if (session != _session || !error) return;
+  if ([error code] == NSURLErrorCancelled) return;
+  [self _fail:[error localizedDescription]];
+}
+
+// Unzips into Models.new and swaps it in whole, so the helper never finds
+// half a model.
+- (void)_install {
+  [_session finishTasksAndInvalidate];
+  [_session release];
+  _session = nil;
+  _modelState = TakaoVoiceModelInstalling;
+  [self _refreshModel];
+  NSArray *files = [[_files retain] autorelease];
+  NSData *manifest = [[_manifestData retain] autorelease];
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *download = TakaoVoiceDirectory(@"Download");
+    NSString *staging = TakaoVoiceDirectory(@"Models.new");
+    NSString *models = TakaoVoiceDirectory(@"Models");
+    NSString *failure = nil;
+    [fm removeItemAtPath:staging error:NULL];
+    [fm createDirectoryAtPath:staging withIntermediateDirectories:YES
+                   attributes:nil error:NULL];
+    for (NSDictionary *file in files) {
+      NSString *name = [[file objectForKey:@"name"] lastPathComponent];
+      NSString *path = [download stringByAppendingPathComponent:name];
+      if ([[name pathExtension] isEqualToString:@"zip"]) {
+        NSTask *task = [NSTask launchedTaskWithLaunchPath:@"/usr/bin/ditto"
+                                                arguments:@[ @"-x", @"-k", path, staging ]];
+        [task waitUntilExit];
+        if ([task terminationStatus] != 0) {
+          failure = [NSString stringWithFormat:LFLSTR(@"%@ could not be unzipped."), name];
+          break;
+        }
+      } else if (![fm copyItemAtPath:path
+                              toPath:[staging stringByAppendingPathComponent:name]
+                               error:NULL]) {
+        failure = [NSString stringWithFormat:LFLSTR(@"%@ could not be unzipped."), name];
+        break;
+      }
+    }
+    if (!failure) {
+      [manifest writeToFile:[staging stringByAppendingPathComponent:@"manifest.json"]
+                 atomically:YES];
+      // A link (a developer's local copy) goes, not what it points to.
+      NSString *old = TakaoVoiceDirectory(@"Models.old");
+      [fm removeItemAtPath:old error:NULL];
+      if ([[[fm attributesOfItemAtPath:models error:NULL] fileType]
+              isEqualToString:NSFileTypeSymbolicLink])
+        [fm removeItemAtPath:models error:NULL];
+      else
+        [fm moveItemAtPath:models toPath:old error:NULL];
+      NSError *error = nil;
+      if ([fm moveItemAtPath:staging toPath:models error:&error]) {
+        [fm removeItemAtPath:old error:NULL];
+        [fm removeItemAtPath:download error:NULL];
+      } else {
+        failure = [error localizedDescription];
+      }
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (failure) {
+        [self _fail:failure];
+        return;
+      }
+      _modelState = TakaoVoiceModelInstalled;
+      TakaoVoiceTellHelperToReload();
+      [self _refreshModel];
+    });
+  });
+}
+
+- (void)_confirmDelete {
+  NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+  [alert setMessageText:LFLSTR(@"Delete the voice model?")];
+  [alert setInformativeText:LFLSTR(@"Voice input stops working until it is "
+                                   @"downloaded again.")];
+  [alert addButtonWithTitle:LFLSTR(@"Delete")];
+  [alert addButtonWithTitle:LFLSTR(@"Cancel")];
+  [[[alert buttons] firstObject] setHasDestructiveAction:YES];
+  [alert beginSheetModalForWindow:[_view window]
+                completionHandler:^(NSModalResponse response) {
+                  if (response != NSAlertFirstButtonReturn) return;
+                  // A link goes, not what it points to.
+                  [[NSFileManager defaultManager]
+                      removeItemAtPath:TakaoVoiceDirectory(@"Models")
+                                 error:NULL];
+                  _modelState = TakaoVoiceModelMissing;
+                  TakaoVoiceTellHelperToReload();
+                  [self _refreshModel];
+                }];
 }
 
 - (NSView *)view {
@@ -179,6 +653,7 @@ static double TakaoVoiceSaved(NSDictionary *bucket) {
 }
 
 - (void)refresh {
+  if (_modelStatus) [self _refreshModel];
   NSDictionary *stats =
       [NSDictionary dictionaryWithContentsOfFile:TakaoVoiceStatsPath()];
   NSDate *now = [NSDate date];

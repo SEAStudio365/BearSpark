@@ -19,6 +19,7 @@ import VoiceEngine
 enum Message: Int32 {
     // input method → helper
     case start = 1, stop = 2, cancel = 3, quit = 4
+    case reload = 5   // from Preferences: the models were installed or removed
     // helper → input method
     case listening = 11, recognizing = 12, text = 13, failed = 14
     case level = 15   // a Float32 RMS, about 20 times a second, for the indicator
@@ -140,7 +141,10 @@ final class Helper: NSObject, NSApplicationDelegate {
 
     private func loadEngine() {
         let data = Bundle.main.resourceURL!.appendingPathComponent("VoiceData")
+        engine = nil
+        engineError = nil
         do {
+            try VoiceEngine.compilePackages(in: modelsDirectory)
             let e = try VoiceEngine(resources: .init(
                 models: modelsDirectory,
                 openCC: data.appendingPathComponent("OpenCC"),
@@ -225,7 +229,10 @@ final class Helper: NSObject, NSApplicationDelegate {
                         reply = (.failed, "辨識失敗：\(error)")
                     }
                 } else {
-                    reply = (.failed, self.engineError.map { _ in "找不到語音模型" } ?? "語音模型還在載入，請稍候再試")
+                    reply = (.failed, self.engineError.map { _ in "還沒下載語音模型，請到偏好設定的「語音」分頁下載" }
+                                          ?? "語音模型還在載入，請稍候再試")
+                    // the models may have arrived since; the next take will find them
+                    if self.engineError != nil { self.loadEngine() }
                 }
                 DispatchQueue.main.async {
                     guard current == self.take else { return }
@@ -238,6 +245,9 @@ final class Helper: NSObject, NSApplicationDelegate {
         case .cancel:
             take += 1
             _ = recorder.stop()
+        case .reload:
+            log("reloading the models")
+            work.async { self.loadEngine() }
         case .quit:
             _ = recorder.stop()
             NSApp.terminate(nil)

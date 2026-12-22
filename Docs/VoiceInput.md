@@ -20,7 +20,19 @@ after the input method's bundle id (`<id>.voice`, `<id>.voice.ime`).
 
 Settings: `VoiceInputKey` (`off`, `leftCommand` … `fn`) and
 `VoiceInputPreferredKey` in the loader's config, set from the General pane.
-Models: `~/Library/Application Support/BearSpark/Voice/Models`.
+Models: `~/Library/Application Support/BearSpark/Voice/Models`, downloaded from
+the Voice pane (shown there as Model 1, by number, not by name).
+
+**Downloading.** Preferences fetches `manifest.json` from
+https://huggingface.co/SEAStudio/FireRedASR2-AED-CoreML, then each file into
+`Voice/Download` (one already there with the right size is checked, not fetched
+again), checks every SHA-256, unzips into `Voice/Models.new` and swaps it in for
+`Models` whole (a symlink there, a developer's local copy, is removed, not its
+target). It then sends the helper `reload` (5). The helper never goes online:
+on loading it compiles any `.mlpackage` it finds into `.mlmodelc` (about 2.5 s)
+and removes the package. The Neural Engine then needs about 90 s the first time,
+kept in the helper's cache (`~/Library/Caches/<helper id>`, about 3 GB) until a
+system update or new models; 1.5 s after that, reboot included.
 
 **Microphone permission.** macOS attributes a nested app of the same team to
 the outer bundle, so the permission and its `NSMicrophoneUsageDescription`
