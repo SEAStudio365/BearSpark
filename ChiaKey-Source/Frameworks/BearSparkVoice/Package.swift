@@ -14,6 +14,8 @@ let package = Package(
     targets: [
         .target(name: "VoiceEngine"),
         .executableTarget(name: "voice-cli", dependencies: ["VoiceEngine"]),
+        // Scripts/build-voice-helper.sh wraps it into BearSparkVoice.app
+        .executableTarget(name: "BearSparkVoiceHelper", dependencies: ["VoiceEngine"]),
     ],
     swiftLanguageModes: [.v5]
 )

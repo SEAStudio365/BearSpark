@@ -11,8 +11,25 @@ models); on older systems the feature is hidden.
 | --- | --- | --- |
 | `VoiceEngine` | `ChiaKey-Source/Frameworks/BearSparkVoice` | audio → text |
 | `voice-cli` | same package | runs the engine on audio files, for testing |
-| helper app | not yet | records while the key is held, runs the engine |
-| IME | `OpenVanillaController.mm` | not yet: watches the key, inserts the text |
+| `BearSparkVoice.app` | same package, built by `Scripts/build-voice-helper.sh` | records while the key is held, runs the engine |
+| IME | `Loaders/OSX-IMK/ChiaKeyVoiceInput.h` | watches the key, shows the indicator, inserts the text |
+
+The helper lives in `BearSpark.app/Contents/SharedSupport` and is started by the
+input method when voice input is on. The two talk over CFMessagePorts named
+after the input method's bundle id (`<id>.voice`, `<id>.voice.ime`).
+
+Settings: `VoiceInputKey` (`off`, `leftCommand` … `fn`) and
+`VoiceInputPreferredKey` in the loader's config, set from the General pane.
+Models: `~/Library/Application Support/BearSpark/Voice/Models`.
+
+**Microphone permission.** macOS attributes a nested app of the same team to
+the outer bundle, so the permission and its `NSMicrophoneUsageDescription`
+belong to BearSpark.app (`Takao-Info.plist`), not the helper. Without that key
+the helper is killed at its first microphone request.
+
+**Modifier keys.** A flagsChanged event that reaches an input method does not
+always carry the left/right device bits; the key code then says which key it
+was, and its family flag whether it is down.
 
 ## The engine, step by step
 

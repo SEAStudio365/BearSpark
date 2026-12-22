@@ -82,6 +82,8 @@ file for terms.
   [_resetTemporaryEnglishOnApplicationSwitchCheckBox release];
   [_ignoreKeyRepeatCheckBox release];
   [_candidateFontSizePopUpButton release];
+  [_voiceInputCheckBox release];
+  [_voiceInputKeyPopUpButton release];
   [super dealloc];
 }
 
@@ -166,6 +168,24 @@ file for terms.
                                  note:LFLSTR(@"macOS normally wants Caps Lock "
                                              @"held a moment; with this on, a "
                                              @"quick press is enough.")]];
+
+  // Voice input: the models need macOS 15.
+  if (@available(macOS 15.0, *)) {
+    [rows addObject:[self _switchRowFor:_voiceInputCheckBox
+                                   note:LFLSTR(@"Hold the key below, speak, and "
+                                               @"let go to type what you said. "
+                                               @"Recognized on this Mac; "
+                                               @"nothing is uploaded.")]];
+    [[[_voiceInputKeyPopUpButton widthAnchor] constraintEqualToConstant:150]
+        setActive:YES];
+    [rows addObject:TakaoFormRow(
+                        LFLSTR(@"Voice input key"),
+                        LFLSTR(@"Starts once held for a moment, so a quick "
+                               @"press still works as a shortcut. For Fn, set "
+                               @"Keyboard settings' Press Globe key to Do "
+                               @"Nothing."),
+                        @[ _voiceInputKeyPopUpButton ])];
+  }
 
   // Alert sound: on/off, then the sound with its play and stop buttons.
   [rows addObject:[self _switchRowFor:_soundCheckBox
@@ -360,6 +380,34 @@ file for terms.
   }
 }
 
+// The keys ChiaKeyVoiceInput.h knows, in the order offered.
+- (void)setVoiceInputUI {
+  static NSString *const keys[] = {@"rightCommand", @"leftCommand",
+                                   @"rightOption",  @"leftOption",
+                                   @"rightControl", @"leftControl",
+                                   @"fn"};
+  static NSString *const titles[] = {@"Right Command", @"Left Command",
+                                     @"Right Option",  @"Left Option",
+                                     @"Right Control", @"Left Control",
+                                     @"Fn (Globe)"};
+  [_voiceInputKeyPopUpButton removeAllItems];
+  for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+    [_voiceInputKeyPopUpButton addItemWithTitle:LFLSTR(titles[i])];
+    [[_voiceInputKeyPopUpButton lastItem] setRepresentedObject:keys[i]];
+  }
+
+  NSString *key = [_takaoDictionary valueForKey:@"VoiceInputKey"];
+  NSInteger index = [_voiceInputKeyPopUpButton
+      indexOfItemWithRepresentedObject:key];
+  [_voiceInputCheckBox setIntValue:index >= 0];
+  if (index < 0)
+    index = [_voiceInputKeyPopUpButton
+        indexOfItemWithRepresentedObject:
+            [_takaoDictionary valueForKey:@"VoiceInputPreferredKey"]];
+  [_voiceInputKeyPopUpButton selectItemAtIndex:MAX(index, 0)];
+  [_voiceInputKeyPopUpButton setEnabled:[_voiceInputCheckBox intValue]];
+}
+
 - (void)setUI {
   [_applyCapsLockDelayOverrideCheckBox
       setTitle:LFLSTR(@"Remove Caps Lock delay")];
@@ -398,6 +446,7 @@ file for terms.
                        isEqualToString:@"false"]];
 
   [self setCandidateFontSizeUI];
+  [self setVoiceInputUI];
 
 #if (MAC_OS_X_VERSION_MAX_ALLOWED >= MAC_OS_X_VERSION_10_5)
   if ([[_takaoDictionary valueForKey:@"ToggleInputMethodWithControlBackslash"]
@@ -514,6 +563,14 @@ file for terms.
       [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
   [_candidateFontSizePopUpButton setTarget:self];
   [_candidateFontSizePopUpButton setAction:@selector(writePreference:)];
+  _voiceInputCheckBox = [[NSButton
+      checkboxWithTitle:LFLSTR(@"Voice input")
+                 target:self
+                 action:@selector(writePreference:)] retain];
+  _voiceInputKeyPopUpButton =
+      [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+  [_voiceInputKeyPopUpButton setTarget:self];
+  [_voiceInputKeyPopUpButton setAction:@selector(writePreference:)];
 
   LFRetainAssign(_preferenceFilePath,
                  [TakaoHelper plistFilePath:PLIST_GLOBAL_FILENAME]);
@@ -583,6 +640,18 @@ file for terms.
                                       (long)[_candidateFontSizePopUpButton
                                                  selectedTag]]
           forKey:@"CandidateTextFontHeight"];
+
+  // The key is kept while voice input is off, so turning it back on
+  // returns to the same one.
+  NSString *voiceKey =
+      [[_voiceInputKeyPopUpButton selectedItem] representedObject];
+  if (voiceKey) {
+    [_takaoDictionary setValue:voiceKey forKey:@"VoiceInputPreferredKey"];
+    [_takaoDictionary
+        setValue:([_voiceInputCheckBox intValue] ? voiceKey : @"off")
+          forKey:@"VoiceInputKey"];
+  }
+  [_voiceInputKeyPopUpButton setEnabled:[_voiceInputCheckBox intValue]];
 
   if ([_useCtrlBackSlashToggleInputMethod intValue])
     [_takaoDictionary setValue:@"true"

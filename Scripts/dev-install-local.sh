@@ -159,7 +159,7 @@ apply_dev_shared_support_identity() {
   local plist
   local localized_plist
 
-  for app in Preferences PhraseEditor Updater; do
+  for app in Preferences PhraseEditor Updater BearSparkVoice; do
     plist="${STAGED_APP}/Contents/SharedSupport/${app}.app/Contents/Info.plist"
     if [[ "${DRY_RUN}" != "1" && ! -f "${plist}" ]]; then
       continue
@@ -442,6 +442,10 @@ EOF
 fi
 
 run /usr/bin/ditto "${BUILT_APP}" "${STAGED_APP}"
+# Voice input's helper is a Swift package, not an Xcode target; it needs
+# macOS 15 to run but builds anywhere this toolchain does.
+run /bin/mkdir -p "${STAGED_APP}/Contents/SharedSupport"
+run "${ROOT_DIR}/Scripts/build-voice-helper.sh" "${STAGED_APP}/Contents/SharedSupport"
 apply_dev_identity
 if [[ "${DRY_RUN}" != "1" ]]; then
   run "${ROOT_DIR}/Scripts/verify-input-source-icon.sh" "${STAGED_APP}"
@@ -454,7 +458,7 @@ fi
 # copies; the outer `--deep` sign then seals them in. Signing inside-out
 # matters: re-signing a nested app after the outer bundle would invalidate the
 # outer signature's seal over SharedSupport.
-for shared_support_app in Preferences PhraseEditor Updater; do
+for shared_support_app in Preferences PhraseEditor Updater BearSparkVoice; do
   shared_support_path="${STAGED_APP}/Contents/SharedSupport/${shared_support_app}.app"
   if [[ "${DRY_RUN}" != "1" && ! -d "${shared_support_path}" ]]; then
     continue

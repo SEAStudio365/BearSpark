@@ -180,3 +180,16 @@
 "Type ` and then a punctuation key for its full-width form: ` then , gives ，." = "先按 ` 再按标点键，会打出全角标点，例如 ` 再按逗号键会打出“，”。";
 "Space types a space while phrases are shown" = "显示联想词时，空格键直接输出空格";
 "While the phrases that may follow are shown, Space types a space instead of closing them." = "联想词出现时，按空格键会打出空格，而不是把联想词关掉。";
+
+/* Voice input */
+"Voice input" = "语音输入";
+"Hold the key below, speak, and let go to type what you said. Recognized on this Mac; nothing is uploaded." = "按住下面选的按键说话，松开就把说的话打出来。识别在这台 Mac 上完成，录音不会上传。";
+"Voice input key" = "语音输入键";
+"Starts once held for a moment, so a quick press still works as a shortcut. For Fn, set Keyboard settings' Press Globe key to Do Nothing." = "要按住一下才会开始录音，快速按的快捷键照常可用。选 Fn 的话，请到“系统设置 › 键盘”把“按下 🌐 键时”设成“不执行任何操作”。";
+"Right Command" = "右 Command";
+"Left Command" = "左 Command";
+"Right Option" = "右 Option";
+"Left Option" = "左 Option";
+"Right Control" = "右 Control";
+"Left Control" = "左 Control";
+"Fn (Globe)" = "Fn（地球键）";

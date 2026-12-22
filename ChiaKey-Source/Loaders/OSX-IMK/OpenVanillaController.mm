@@ -8,6 +8,7 @@
 
 #import "CVApplicationController.h"
 #import "ChiaKeyKeyRepeat.h"
+#import "ChiaKeyVoiceInput.h"
 #import "CVNotifyController.h"
 #import "NSStringExtension.h"
 #import "OVCTemporaryEnglishSession.h"
@@ -290,6 +291,12 @@ static BOOL OVCResetTemporaryEnglishOnApplicationSwitch() {
 static BOOL OVCIgnoreKeyRepeat() {
   OVKeyValueMap kvm = [OpenVanillaLoader sharedLoader]->configKeyValueMap();
   return kvm.stringValueForKey("IgnoreKeyRepeat") != "false";
+}
+
+// The modifier key held for voice input, or off; see ChiaKeyVoiceInput.h.
+static NSString *OVCVoiceInputKey() {
+  OVKeyValueMap kvm = [OpenVanillaLoader sharedLoader]->configKeyValueMap();
+  return [NSString stringWithUTF8String:kvm.stringValueForKey("VoiceInputKey").c_str()];
 }
 
 static UniChar OVCAsciiDigitForVirtualKeyCode(unsigned short virtualKeyCode) {
@@ -914,6 +921,7 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
   _activationPending = NO;
   [self _activateLoadedContextForClient:sender
                    clientBundleIdentifier:clientBundleIdentifier];
+  [[ChiaKeyVoiceInput shared] activateWithTriggerName:OVCVoiceInputKey()];
 }
 - (void)deactivateServer:(id)sender {
   // NSLog(@"deactivateServer (client %08x), identifier: %@", sender, [sender
@@ -1500,6 +1508,12 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
     _shiftKeyPressedForTemporaryEnglish = NO;
     _shiftKeyTapCanceled = NO;
   }
+
+  if (eventType == NSEventTypeFlagsChanged)
+    [[ChiaKeyVoiceInput shared] handleFlagsChanged:event
+                                       triggerName:OVCVoiceInputKey()];
+  else if (eventType == NSEventTypeKeyDown)
+    [[ChiaKeyVoiceInput shared] handleKeyDown];
 
   if (eventType == NSEventTypeFlagsChanged && !completionShiftReleased) {
     // Arm the takeover: if a keystroke reaches us before deactivateServer:

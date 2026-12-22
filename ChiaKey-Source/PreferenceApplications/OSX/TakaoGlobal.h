@@ -34,6 +34,9 @@ file for terms.
   NSButton *_resetTemporaryEnglishOnApplicationSwitchCheckBox;
   NSButton *_ignoreKeyRepeatCheckBox;
   NSPopUpButton *_candidateFontSizePopUpButton;  // from ChiaKey 2.0
+  // Voice input (macOS 15 and later): VoiceInputKey is off or the key held.
+  NSButton *_voiceInputCheckBox;
+  NSPopUpButton *_voiceInputKeyPopUpButton;
 
   NSMutableDictionary *_takaoDictionary;
   NSString *_preferenceFilePath;

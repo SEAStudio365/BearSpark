@@ -210,3 +210,16 @@
 "Type ` and then a punctuation key for its full-width form: ` then , gives ，." = "Type ` and then a punctuation key for its full-width form: ` then , gives ，.";
 "Space types a space while phrases are shown" = "Space types a space while phrases are shown";
 "While the phrases that may follow are shown, Space types a space instead of closing them." = "While the phrases that may follow are shown, Space types a space instead of closing them.";
+
+/* Voice input */
+"Voice input" = "Voice input";
+"Hold the key below, speak, and let go to type what you said. Recognized on this Mac; nothing is uploaded." = "Hold the key below, speak, and let go to type what you said. Recognized on this Mac; nothing is uploaded.";
+"Voice input key" = "Voice input key";
+"Starts once held for a moment, so a quick press still works as a shortcut. For Fn, set Keyboard settings' Press Globe key to Do Nothing." = "Starts once held for a moment, so a quick press still works as a shortcut. For Fn, set Keyboard settings' Press Globe key to Do Nothing.";
+"Right Command" = "Right Command";
+"Left Command" = "Left Command";
+"Right Option" = "Right Option";
+"Left Option" = "Left Option";
+"Right Control" = "Right Control";
+"Left Control" = "Left Control";
+"Fn (Globe)" = "Fn (Globe)";

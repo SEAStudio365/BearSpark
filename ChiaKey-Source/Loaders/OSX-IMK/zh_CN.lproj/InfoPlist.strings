@@ -4,3 +4,5 @@ NSHumanReadableCopyright = "Copyright © 2026 SEAStudio. Based on ChiaKey © 202
 NSContactsUsageDescription = "熊熊注音需要读取联系人姓名，才能让词汇编辑器将人名加入您的自定词库。";
 com.seastudio.inputmethod.BearSpark = "熊熊注音";
 "com.seastudio.inputmethod.BearSpark.Hant" = "熊熊注音";
+/* Voice input records in the BearSparkVoice helper, which macOS counts as this app. */
+NSMicrophoneUsageDescription = "按住语音输入键说话时，熊熊注音会在这台 Mac 上把你的声音转成文字，录音不会上传。";

@@ -88,6 +88,8 @@
 	<string>12.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>BearSpark listens while you hold the voice input key, and turns what you say into text on this Mac. Nothing is uploaded.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>BearSpark reads names in your contacts so its Phrase Editor can add them to your phrase database.</string>
 	<key>NSHumanReadableCopyright</key>
