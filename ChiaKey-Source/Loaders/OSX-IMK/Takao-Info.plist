@@ -88,14 +88,14 @@
 	<string>12.0</string>
 	<key>LSUIElement</key>
 	<true/>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>BearSpark listens while you hold the voice input key, and turns what you say into text on this Mac. Nothing is uploaded.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>BearSpark reads names in your contacts so its Phrase Editor can add them to your phrase database.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 SEAStudio. Based on ChiaKey © 2026 Chiaki.C and Yahoo! KeyKey © 2012 Yahoo! Inc.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>BearSpark listens while you hold the voice input key, and turns what you say into text on this Mac. Nothing is uploaded.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>TICapsLockLanguageSwitchCapable</key>
