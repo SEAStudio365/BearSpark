@@ -25,6 +25,8 @@
   long long _bytesTotal;
   long long _taskBytes;     // in the file downloading
   NSString *_modelError;
+  NSDate *_installedAt;     // when this app last asked the helper to reload
+  NSTimer *_preparingTimer; // rereads the helper's state while it prepares
 }
 - (id)initWithSettingRows:(NSArray *)settingRows;
 - (NSView *)view;

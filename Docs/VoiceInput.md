@@ -34,6 +34,12 @@ and removes the package. The Neural Engine then needs about 90 s the first time,
 kept in the helper's cache (`~/Library/Caches/<helper id>`, about 3 GB) until a
 system update or new models; 1.5 s after that, reboot included.
 
+The helper writes what it is doing to `Voice/EngineState.plist` (State:
+preparing, ready or missing; PID), and the pane shows "getting ready" while
+it prepares. After a prepare that made a new cache set, the helper removes the
+sets made before it, and those of other system builds (`EngineCache.swift`).
+Deleting the model from the pane removes the cache too.
+
 **Microphone permission.** macOS attributes a nested app of the same team to
 the outer bundle, so the permission and its `NSMicrophoneUsageDescription`
 belong to BearSpark.app (`Takao-Info.plist`), not the helper. Without that key

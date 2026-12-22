@@ -1,6 +1,7 @@
 #import "TakaoVoice.h"
 
 #import <CommonCrypto/CommonDigest.h>
+#import <signal.h>
 
 #import "TakaoForm.h"
 #import "TakaoHelper.h"
@@ -81,19 +82,52 @@ static NSString *TakaoVoiceSHA256(NSString *path) {
   return hex;
 }
 
+// The input method this app sits in (…/BearSpark.app/Contents/SharedSupport).
+static NSString *TakaoVoiceOuterBundlePath(void) {
+  return [[[[NSBundle mainBundle] bundlePath] stringByDeletingLastPathComponent]
+      stringByDeletingLastPathComponent].stringByDeletingLastPathComponent;
+}
+
+// The Neural Engine's compiled models, which the system keeps in the voice
+// helper's cache folder: about 3 GB, made in the first minute or two.
+static NSString *TakaoVoiceEngineCachePath(void) {
+  NSString *helper = [TakaoVoiceOuterBundlePath()
+      stringByAppendingPathComponent:@"Contents/SharedSupport/BearSparkVoice.app"];
+  NSString *identifier = [[NSBundle bundleWithPath:helper] bundleIdentifier];
+  if (!identifier) return nil;
+  NSString *caches = [NSSearchPathForDirectoriesInDomains(
+      NSCachesDirectory, NSUserDomainMask, YES) firstObject];
+  return [[caches stringByAppendingPathComponent:identifier]
+      stringByAppendingPathComponent:@"com.apple.e5rt.e5bundlecache"];
+}
+
+// Whether the helper says it is preparing the models (EngineState.swift), and
+// is still running to do it.
+static BOOL TakaoVoiceHelperPreparing(NSDate **written) {
+  NSString *path = TakaoVoiceDirectory(@"EngineState.plist");
+  NSDictionary *state = [NSDictionary dictionaryWithContentsOfFile:path];
+  if (written)
+    *written = [[[NSFileManager defaultManager] attributesOfItemAtPath:path
+                                                                 error:NULL]
+        fileModificationDate];
+  pid_t pid = [[state objectForKey:@"PID"] intValue];
+  return [[state objectForKey:@"State"] isEqualToString:@"preparing"] && pid > 0 &&
+         kill(pid, 0) == 0;
+}
+
 // Tells the running helper (BearSparkVoice, beside this app in the input
-// method's SharedSupport) to load the models again.
-static void TakaoVoiceTellHelperToReload(void) {
-  NSString *outer = [[[[NSBundle mainBundle] bundlePath]
-      stringByDeletingLastPathComponent] stringByDeletingLastPathComponent];
-  outer = [outer stringByDeletingLastPathComponent];
-  NSString *identifier = [[NSBundle bundleWithPath:outer] bundleIdentifier];
-  if (!identifier) return;
+// method's SharedSupport) to load the models again. NO if it is not running:
+// it loads them when it starts.
+static BOOL TakaoVoiceTellHelperToReload(void) {
+  NSString *identifier =
+      [[NSBundle bundleWithPath:TakaoVoiceOuterBundlePath()] bundleIdentifier];
+  if (!identifier) return NO;
   CFMessagePortRef port = CFMessagePortCreateRemote(
       NULL, (CFStringRef)[identifier stringByAppendingString:@".voice"]);
-  if (!port) return;  // not running: it loads them when it starts
-  CFMessagePortSendRequest(port, 5 /* reload */, NULL, 1, 0, NULL, NULL);
+  if (!port) return NO;
+  SInt32 result = CFMessagePortSendRequest(port, 5 /* reload */, NULL, 1, 0, NULL, NULL);
   CFRelease(port);
+  return result == kCFMessagePortSuccess;
 }
 
 // Typing speed the time saved is measured against, in characters a minute;
@@ -142,6 +176,9 @@ static NSString *TakaoVoiceNumber(double value) {
   [_manifestData release];
   [_files release];
   [_modelError release];
+  [_installedAt release];
+  [_preparingTimer invalidate];
+  [_preparingTimer release];
   [_modelStatus release];
   [_modelButton release];
   [_modelProgress release];
@@ -298,6 +335,19 @@ static NSString *TakaoVoiceNumber(double value) {
       busy = YES;
       break;
     case TakaoVoiceModelInstalled: {
+      // Just installed: the helper may not have written that it is
+      // preparing yet.
+      NSDate *written = nil;
+      BOOL preparing = TakaoVoiceHelperPreparing(&written);
+      if (!preparing && _installedAt && [_installedAt timeIntervalSinceNow] > -30 &&
+          (!written || [written compare:_installedAt] == NSOrderedAscending))
+        preparing = YES;
+      if (preparing) {
+        status = LFLSTR(@"Getting ready on this Mac: about a minute or two, "
+                        @"the first time only.");
+        busy = YES;
+        break;
+      }
       NSString *models = TakaoVoiceDirectory(@"Models");
       NSDictionary *manifest = [NSJSONSerialization
           JSONObjectWithData:[NSData dataWithContentsOfFile:
@@ -307,10 +357,16 @@ static NSString *TakaoVoiceNumber(double value) {
                        error:NULL];
       NSString *version = [manifest isKindOfClass:[NSDictionary class]]
           ? [manifest objectForKey:@"version"] : nil;
+      long long cache = TakaoVoiceEngineCachePath()
+          ? TakaoVoiceDirectorySize(TakaoVoiceEngineCachePath()) : 0;
+      NSString *size = TakaoVoiceBytes(TakaoVoiceDirectorySize(models) + cache);
+      if (cache > 0)
+        size = [NSString stringWithFormat:LFLSTR(@"%@ (%@ of it cache)"), size,
+                                          TakaoVoiceBytes(cache)];
       status = [NSString stringWithFormat:
           version ? LFLSTR(@"Installed, version %@; %@ on this Mac.")
                   : LFLSTR(@"Installed (a local copy)%@; %@ on this Mac."),
-          version ? version : @"", TakaoVoiceBytes(TakaoVoiceDirectorySize(models))];
+          version ? version : @"", size];
       button = LFLSTR(@"Delete");
       break;
     }
@@ -322,10 +378,30 @@ static NSString *TakaoVoiceNumber(double value) {
       break;
   }
   [_modelStatus setStringValue:status];
-  [_modelProgress setHidden:_modelState != TakaoVoiceModelDownloading];
+  BOOL spinning = busy;
+  [_modelProgress setIndeterminate:spinning];
+  if (spinning) [_modelProgress startAnimation:nil];
+  else [_modelProgress stopAnimation:nil];
+  [_modelProgress setHidden:_modelState != TakaoVoiceModelDownloading && !spinning];
   [_modelButton setHidden:busy];
+  // While the helper prepares, look again every two seconds.
+  if (busy && _modelState == TakaoVoiceModelInstalled && !_preparingTimer) {
+    _preparingTimer = [[NSTimer scheduledTimerWithTimeInterval:2
+                                                        target:self
+                                                      selector:@selector(_preparingTick:)
+                                                      userInfo:nil
+                                                       repeats:YES] retain];
+  } else if (!(busy && _modelState == TakaoVoiceModelInstalled) && _preparingTimer) {
+    [_preparingTimer invalidate];
+    [_preparingTimer release];
+    _preparingTimer = nil;
+  }
   if (button) [_modelButton setTitle:button];
   [self _refit];
+}
+
+- (void)_preparingTick:(NSTimer *)timer {
+  [self _refreshModel];
 }
 
 // A longer status may need another line; the window follows the pane.
@@ -580,7 +656,8 @@ static NSString *TakaoVoiceNumber(double value) {
         return;
       }
       _modelState = TakaoVoiceModelInstalled;
-      TakaoVoiceTellHelperToReload();
+      [_installedAt release];
+      _installedAt = TakaoVoiceTellHelperToReload() ? [[NSDate date] retain] : nil;
       [self _refreshModel];
     });
   });
@@ -601,6 +678,12 @@ static NSString *TakaoVoiceNumber(double value) {
                   [[NSFileManager defaultManager]
                       removeItemAtPath:TakaoVoiceDirectory(@"Models")
                                  error:NULL];
+                  if (TakaoVoiceEngineCachePath())
+                    [[NSFileManager defaultManager]
+                        removeItemAtPath:TakaoVoiceEngineCachePath()
+                                   error:NULL];
+                  [_installedAt release];
+                  _installedAt = nil;
                   _modelState = TakaoVoiceModelMissing;
                   TakaoVoiceTellHelperToReload();
                   [self _refreshModel];

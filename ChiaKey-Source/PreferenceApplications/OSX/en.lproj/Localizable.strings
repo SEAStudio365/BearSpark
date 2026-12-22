@@ -261,3 +261,5 @@
 "Model download" = "Model download";
 "Model 1" = "Model 1";
 "Speech recognition with punctuation. About 1.2 GB to download; after that, everything runs on this Mac." = "Speech recognition with punctuation. About 1.2 GB to download; after that, everything runs on this Mac.";
+"Getting ready on this Mac: about a minute or two, the first time only." = "Getting ready on this Mac: about a minute or two, the first time only.";
+"%@ (%@ of it cache)" = "%@ (%@ of it cache)";

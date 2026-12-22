@@ -261,3 +261,5 @@
 "Model download" = "模型下載";
 "Model 1" = "模型一";
 "Speech recognition with punctuation. About 1.2 GB to download; after that, everything runs on this Mac." = "語音辨識，含標點。下載約 1.2 GB，之後全部在這台 Mac 上執行。";
+"Getting ready on this Mac: about a minute or two, the first time only." = "正在這台 Mac 上準備：只有第一次需要，約 1～2 分鐘。";
+"%@ (%@ of it cache)" = "%@（含快取 %@）";

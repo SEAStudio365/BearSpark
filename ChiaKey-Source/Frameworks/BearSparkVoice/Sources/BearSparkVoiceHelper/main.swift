@@ -143,6 +143,7 @@ final class Helper: NSObject, NSApplicationDelegate {
         let data = Bundle.main.resourceURL!.appendingPathComponent("VoiceData")
         engine = nil
         engineError = nil
+        EngineState.preparing.write()
         do {
             try VoiceEngine.compilePackages(in: modelsDirectory)
             let e = try VoiceEngine(resources: .init(
@@ -155,8 +156,12 @@ final class Helper: NSObject, NSApplicationDelegate {
             try e.prepare()   // the Neural Engine compiles each length once; the system keeps it
             log(String(format: "ready, prepared in %.1fs", Date().timeIntervalSince(t)))
             engine = e
+            EngineState.ready.write()
+            let freed = EngineCache.removeStale(preparedSince: t)
+            if freed > 0 { log("removed \(freed / 1_000_000) MB of stale Neural Engine cache") }
         } catch {
             engineError = "\(error)"
+            EngineState.missing.write()
             log("cannot load the models from \(modelsDirectory.path): \(error)")
         }
     }
@@ -230,7 +235,7 @@ final class Helper: NSObject, NSApplicationDelegate {
                     }
                 } else {
                     reply = (.failed, self.engineError.map { _ in "還沒下載語音模型，請到偏好設定的「語音」分頁下載" }
-                                          ?? "語音模型還在載入，請稍候再試")
+                                          ?? "語音模型準備中，第一次約需 1～2 分鐘，請稍候再試")
                     // the models may have arrived since; the next take will find them
                     if self.engineError != nil { self.loadEngine() }
                 }
