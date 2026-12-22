@@ -99,6 +99,25 @@ December
 # Common acronyms and mixed-case words
 OK
 PDF
+# also in the English word list, but said as acronyms
+USB
+URL
+HTML
+CSS
+API
+CPU
+GPU
+RAM
+HDMI
+LCD
+FAQ
+CEO
+NASA
+GPS
+VIP
+ATM
+DVD
+CD
 JavaScript
 TypeScript
 Python

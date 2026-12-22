@@ -40,12 +40,78 @@ final class TextCleanup {
             personal.refreshIfNeeded()
             (text, replaced) = personal.correct(text)
         }
-        return (TextCleanup.autoSpace(text), replaced)
+        return (TextCleanup.autoSpace(TextCleanup.englishSentences(text)), replaced)
+    }
+
+    /// Short words that are words, not acronyms. A word of one or two letters
+    /// is otherwise left in capitals, as AI, PC and TV are (the English word
+    /// list knows those too, so it cannot tell).
+    static let shortWords: Set<String> = [
+        "a", "am", "an", "as", "at", "be", "by", "do", "go", "he", "hi", "if", "in",
+        "is", "it", "me", "my", "no", "of", "oh", "on", "or", "so", "to", "up", "us", "we",
+    ]
+
+    /// don't, can't, it's, you're, we'll, I'm: the part before the apostrophe
+    /// decides. Nil when it is not a contraction we know.
+    private func contraction(_ key: String) -> String? {
+        let parts = key.split(separator: "'", omittingEmptySubsequences: false)
+        guard parts.count == 2, ["t", "s", "re", "ve", "ll", "d", "m"].contains(parts[1]) else { return nil }
+        let base = String(parts[0])
+        if base == "i" { return "I'" + parts[1] }
+        let known = TextCleanup.shortWords.contains(base) || englishWords[base] != nil || casing[base] != nil
+            || (parts[1] == "t" && base.hasSuffix("n"))   // isn't, doesn't, couldn't
+        return known ? key : nil
+    }
+
+    /// A sentence (up to 。？！) that is all English gets English punctuation
+    /// (. , ? !) with a space after. One with any Han in it keeps the Chinese
+    /// marks. Either way a sentence that starts with an English word starts
+    /// with a capital.
+    static func englishSentences(_ text: String) -> String {
+        let marks: [Character: String] = ["，": ",", "。": ".", "？": "?", "！": "!"]
+        let ends: Set<Character> = ["。", "？", "！"]
+        var out = ""
+        var sentence = ""
+        func flush(more: Bool) {
+            guard !sentence.isEmpty else { return }
+            if let first = sentence.first, first.isASCII, first.isLowercase {
+                sentence.replaceSubrange(sentence.startIndex...sentence.startIndex, with: first.uppercased())
+            }
+            let english = sentence.unicodeScalars.contains { ("a"..."z").contains($0) || ("A"..."Z").contains($0) }
+                && !sentence.contains(where: isHan)
+            if english {
+                var line = ""
+                var rest = Substring(sentence)
+                while let c = rest.first {
+                    rest = rest.dropFirst()
+                    if let mark = marks[c] {
+                        line += mark
+                        if !rest.isEmpty || more { line += " " }
+                    } else {
+                        line.append(c)
+                    }
+                }
+                out += line
+            } else {
+                out += sentence
+            }
+            sentence = ""
+        }
+        var rest = Substring(text)
+        while let c = rest.first {
+            rest = rest.dropFirst()
+            sentence.append(c)
+            if ends.contains(c) { flush(more: !rest.isEmpty) }
+        }
+        flush(more: false)
+        // a space before the next sentence only, not at the very end
+        return out.hasSuffix(" ") ? String(out.dropLast()) : out
     }
 
     /// The recognizer hears every English word in capitals and the punctuator
     /// lower-cases them. A listed word takes the listed spelling; a word of three
-    /// letters or more that the English word list knows is an ordinary word;
+    /// letters or more that the English word list knows, a short word in
+    /// `shortWords` or a known contraction (don't, I'm) is an ordinary word;
     /// anything else (USB, AI, PDF) is an acronym and stays in capitals.
     func restoreCasing(_ text: String) -> String {
         var out = ""
@@ -57,6 +123,10 @@ final class TextCleanup {
                 out += listed
             } else if key.count >= 3, let known = englishWords[key] {
                 out += known
+            } else if TextCleanup.shortWords.contains(key) {
+                out += key
+            } else if key.contains("'"), let spelled = contraction(key) {
+                out += spelled
             } else {
                 out += word.uppercased()
             }
