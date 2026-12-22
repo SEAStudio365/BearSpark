@@ -89,6 +89,24 @@ file for terms.
 
 #pragma mark Modern layout
 
+// The Voice pane's settings rows (TakaoVoice.m); the controls stay here, as
+// they write to this controller's preference file.
+- (NSArray *)voiceSettingRows {
+  [[[_voiceInputKeyPopUpButton widthAnchor] constraintEqualToConstant:150]
+      setActive:YES];
+  return @[
+    [self _switchRowFor:_voiceInputCheckBox
+                   note:LFLSTR(@"Hold the key below, speak, and let go to type "
+                               @"what you said. Recognized on this Mac; "
+                               @"nothing is uploaded.")],
+    TakaoFormRow(LFLSTR(@"Voice input key"),
+                 LFLSTR(@"Starts once held for a moment, so a quick press "
+                        @"still works as a shortcut. For Fn, set Keyboard "
+                        @"settings' Press Globe key to Do Nothing."),
+                 @[ _voiceInputKeyPopUpButton ]),
+  ];
+}
+
 - (NSView *)_switchRowFor:(NSButton *)checkBox note:(NSString *)note {
   return TakaoFormRow([checkBox title], note,
                       @[ [TakaoSwitch switchMirroring:checkBox] ]);
@@ -168,24 +186,6 @@ file for terms.
                                  note:LFLSTR(@"macOS normally wants Caps Lock "
                                              @"held a moment; with this on, a "
                                              @"quick press is enough.")]];
-
-  // Voice input: the models need macOS 15.
-  if (@available(macOS 15.0, *)) {
-    [rows addObject:[self _switchRowFor:_voiceInputCheckBox
-                                   note:LFLSTR(@"Hold the key below, speak, and "
-                                               @"let go to type what you said. "
-                                               @"Recognized on this Mac; "
-                                               @"nothing is uploaded.")]];
-    [[[_voiceInputKeyPopUpButton widthAnchor] constraintEqualToConstant:150]
-        setActive:YES];
-    [rows addObject:TakaoFormRow(
-                        LFLSTR(@"Voice input key"),
-                        LFLSTR(@"Starts once held for a moment, so a quick "
-                               @"press still works as a shortcut. For Fn, set "
-                               @"Keyboard settings' Press Globe key to Do "
-                               @"Nothing."),
-                        @[ _voiceInputKeyPopUpButton ])];
-  }
 
   // Alert sound: on/off, then the sound with its play and stop buttons.
   [rows addObject:[self _switchRowFor:_soundCheckBox

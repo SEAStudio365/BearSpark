@@ -212,12 +212,15 @@ final class Helper: NSObject, NSApplicationDelegate {
             let current = take
             work.async {
                 let reply: (Message, String)
+                var usage: (speech: Double, wait: Double)?
                 if let engine = self.engine {
                     do {
                         let t = try autoreleasepool { try engine.transcribe(samples) }
-                        log(String(format: "%.1fs of speech in %.2fs, %d personal words", Double(samples.count) / VoiceEngine.sampleRate,
+                        let speech = Double(samples.count) / VoiceEngine.sampleRate
+                        log(String(format: "%.1fs of speech in %.2fs, %d personal words", speech,
                                    t.recognitionSeconds + t.cleanupSeconds, t.personalWords))
                         reply = (.text, t.text)
+                        usage = (speech, t.recognitionSeconds + t.cleanupSeconds)
                     } catch {
                         reply = (.failed, "辨識失敗：\(error)")
                     }
@@ -225,7 +228,11 @@ final class Helper: NSObject, NSApplicationDelegate {
                     reply = (.failed, self.engineError.map { _ in "找不到語音模型" } ?? "語音模型還在載入，請稍候再試")
                 }
                 DispatchQueue.main.async {
-                    if current == self.take { self.send(reply.0, reply.1) }
+                    guard current == self.take else { return }
+                    self.send(reply.0, reply.1)
+                    if let usage {
+                        UsageStats.record(text: reply.1, speechSeconds: usage.speech, waitSeconds: usage.wait)
+                    }
                 }
             }
         case .cancel:

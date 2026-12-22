@@ -223,3 +223,21 @@
 "Right Control" = "Right Control";
 "Left Control" = "Left Control";
 "Fn (Globe)" = "Fn (Globe)";
+
+/* Voice pane */
+"Voice" = "Voice";
+"Today" = "Today";
+"This week" = "This week";
+"All time" = "All time";
+"Time saved" = "Time saved";
+"Against typing 40 characters a minute, less the time spent speaking and waiting for the text. Only counts are kept, never what you said." = "Against typing 40 characters a minute, less the time spent speaking and waiting for the text. Only counts are kept, never what you said.";
+"Settings" = "Settings";
+"Reset statistics" = "Reset statistics";
+"Starts the counts above over from zero." = "Starts the counts above over from zero.";
+"Reset" = "Reset";
+"sec" = "sec";
+"min" = "min";
+"hr" = "hr";
+"%@ characters spoken" = "%@ characters spoken";
+"Nothing yet: hold the voice input key and speak to start counting." = "Nothing yet: hold the voice input key and speak to start counting.";
+"%@ times in all, %@ seconds a time on average; you speak about %@ characters a minute, %@ times as fast as typing." = "%@ times in all, %@ seconds a time on average; you speak about %@ characters a minute, %@ times as fast as typing.";

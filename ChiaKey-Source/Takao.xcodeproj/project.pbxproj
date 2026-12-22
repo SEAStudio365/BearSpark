@@ -452,6 +452,7 @@
 		D47D5E590D5EDDC40093524C /* TakaoGlobal.m in Sources */ = {isa = PBXBuildFile; fileRef = D47D5E4A0D5EDDC40093524C /* TakaoGlobal.m */; };
 		D47D5E5A0D5EDDC40093524C /* TakaoHelper.m in Sources */ = {isa = PBXBuildFile; fileRef = D47D5E4C0D5EDDC40093524C /* TakaoHelper.m */; };
 		D47D5E5C0D5EDDC40093524C /* TakaoPhonetic.m in Sources */ = {isa = PBXBuildFile; fileRef = D47D5E4F0D5EDDC40093524C /* TakaoPhonetic.m */; };
+		CE0000000000000000F0C403 /* TakaoVoice.m in Sources */ = {isa = PBXBuildFile; fileRef = CE0000000000000000F0C402 /* TakaoVoice.m */; };
 		D47D5E5D0D5EDDC40093524C /* TakaoPhrases.m in Sources */ = {isa = PBXBuildFile; fileRef = D47D5E510D5EDDC40093524C /* TakaoPhrases.m */; };
 		D47D5E5E0D5EDDC40093524C /* TakaoPreference.m in Sources */ = {isa = PBXBuildFile; fileRef = D47D5E530D5EDDC40093524C /* TakaoPreference.m */; };
 		D47D5E6E0D5EDDDD0093524C /* TakaoPreference_Toolbar.m in Sources */ = {isa = PBXBuildFile; fileRef = D47D5E640D5EDDDD0093524C /* TakaoPreference_Toolbar.m */; };
@@ -1232,6 +1233,8 @@
 		D47D5E4E0D5EDDC40093524C /* TakaoPhonetic.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = TakaoPhonetic.h; path = PreferenceApplications/OSX/TakaoPhonetic.h; sourceTree = "<group>"; };
 		D47D5E4F0D5EDDC40093524C /* TakaoPhonetic.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = TakaoPhonetic.m; path = PreferenceApplications/OSX/TakaoPhonetic.m; sourceTree = "<group>"; };
 		D47D5E500D5EDDC40093524C /* TakaoPhrases.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = TakaoPhrases.h; path = PreferenceApplications/OSX/TakaoPhrases.h; sourceTree = "<group>"; };
+		CE0000000000000000F0C401 /* TakaoVoice.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = TakaoVoice.h; path = PreferenceApplications/OSX/TakaoVoice.h; sourceTree = "<group>"; };
+		CE0000000000000000F0C402 /* TakaoVoice.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = TakaoVoice.m; path = PreferenceApplications/OSX/TakaoVoice.m; sourceTree = "<group>"; };
 		D47D5E510D5EDDC40093524C /* TakaoPhrases.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = TakaoPhrases.m; path = PreferenceApplications/OSX/TakaoPhrases.m; sourceTree = "<group>"; wrapsLines = 1; };
 		D47D5E520D5EDDC40093524C /* TakaoPreference.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; name = TakaoPreference.h; path = PreferenceApplications/OSX/TakaoPreference.h; sourceTree = "<group>"; };
 		D47D5E530D5EDDC40093524C /* TakaoPreference.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = TakaoPreference.m; path = PreferenceApplications/OSX/TakaoPreference.m; sourceTree = "<group>"; };
@@ -2415,6 +2418,8 @@
 				D4041FF00F1C855A00B52BC9 /* TakaoKeyboardLayoutPopUpButton.m */,
 				D4C2FFB410623345005DB6AF /* TakaoLoadedModule.h */,
 				D4C2FFB510623345005DB6AF /* TakaoLoadedModule.m */,
+				CE0000000000000000F0C401 /* TakaoVoice.h */,
+				CE0000000000000000F0C402 /* TakaoVoice.m */,
 				D41DF9FD1062A3A000B73EFA /* TakaoWordCount.h */,
 				D41DF9FE1062A3A000B73EFA /* TakaoWordCount.m */,
 				D4DCDB7E10665240003FAFB5 /* TakaoReverseLookup.h */,
@@ -3881,6 +3886,7 @@
 				D47D5E5A0D5EDDC40093524C /* TakaoHelper.m in Sources */,
 				D47D5E5C0D5EDDC40093524C /* TakaoPhonetic.m in Sources */,
 				D47D5E5D0D5EDDC40093524C /* TakaoPhrases.m in Sources */,
+				CE0000000000000000F0C403 /* TakaoVoice.m in Sources */,
 				D47D5E5E0D5EDDC40093524C /* TakaoPreference.m in Sources */,
 				D47D5E6E0D5EDDDD0093524C /* TakaoPreference_Toolbar.m in Sources */,
 				D47D5E6F0D5EDDDD0093524C /* TakaoSimplex.m in Sources */,

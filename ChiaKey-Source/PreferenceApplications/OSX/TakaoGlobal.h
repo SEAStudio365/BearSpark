@@ -89,6 +89,7 @@ file for terms.
 - (IBAction)setKeyboardLayout:(id)sender;
 - (IBAction)resetKeyboardLayout:(id)sender;
 - (IBAction)setHighlightColor:(id)sender;
+- (NSArray *)voiceSettingRows;
 @end
 
 @interface TakaoColorPopUpButton : NSPopUpButton {

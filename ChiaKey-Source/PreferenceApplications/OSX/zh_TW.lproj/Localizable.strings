@@ -223,3 +223,21 @@
 "Right Control" = "右 Control";
 "Left Control" = "左 Control";
 "Fn (Globe)" = "Fn（地球鍵）";
+
+/* Voice pane */
+"Voice" = "語音";
+"Today" = "今天";
+"This week" = "本週";
+"All time" = "累計";
+"Time saved" = "省下的時間";
+"Against typing 40 characters a minute, less the time spent speaking and waiting for the text. Only counts are kept, never what you said." = "以每分鐘打 40 字來換算，扣掉說話和等文字出來的時間。只記數字，不會留下你說的內容。";
+"Settings" = "設定";
+"Reset statistics" = "重設統計";
+"Starts the counts above over from zero." = "把上面的數字歸零重新計算。";
+"Reset" = "重設";
+"sec" = "秒";
+"min" = "分鐘";
+"hr" = "小時";
+"%@ characters spoken" = "說了 %@ 字";
+"Nothing yet: hold the voice input key and speak to start counting." = "還沒有紀錄：按住語音輸入鍵說話，就會開始計算。";
+"%@ times in all, %@ seconds a time on average; you speak about %@ characters a minute, %@ times as fast as typing." = "累計用了 %@ 次，平均每次說 %@ 秒。你每分鐘大約說 %@ 字，是打字的 %@ 倍。";

@@ -26,6 +26,7 @@ file for terms.
   }
 
   [array addObject:PhraseToolbarItemIdentifier];
+  if (@available(macOS 15.0, *)) [array addObject:VoiceToolbarItemIdentifier];
   [array addObject:UpdateToolbarItemIdentifier];
 
   return array;

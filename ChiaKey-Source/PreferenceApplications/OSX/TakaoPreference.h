@@ -25,6 +25,7 @@ static NSString *MiscToolbarItemIdentifier = @"Misc";
 static NSString *UpdateToolbarItemIdentifier = @"Update";
 static NSString *GenericToolbarItemIdentifier = @"Generic";
 static NSString *PluginToolbarItemIdentifier = @"Plugins";
+static NSString *VoiceToolbarItemIdentifier = @"Voice";
 
 /*!
         @class TakaoPreference
@@ -42,6 +43,8 @@ static NSString *PluginToolbarItemIdentifier = @"Plugins";
   IBOutlet NSView *_updateView;
   IBOutlet NSView *_genericSettingView;
   IBOutlet NSView *_pluginView;
+  NSView *_voiceView;    // macOS 15 and later; built in code
+  id _takaoVoiceController;
 
   IBOutlet NSView *_keyboardLayoutContentView;
   IBOutlet NSView *_keyboardLayoutView;

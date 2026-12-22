@@ -193,3 +193,21 @@
 "Right Control" = "右 Control";
 "Left Control" = "左 Control";
 "Fn (Globe)" = "Fn（地球键）";
+
+/* Voice pane */
+"Voice" = "语音";
+"Today" = "今天";
+"This week" = "本周";
+"All time" = "累计";
+"Time saved" = "省下的时间";
+"Against typing 40 characters a minute, less the time spent speaking and waiting for the text. Only counts are kept, never what you said." = "按每分钟打 40 字换算，扣掉说话和等待文字出来的时间。只记数字，不会保留你说的内容。";
+"Settings" = "设置";
+"Reset statistics" = "重置统计";
+"Starts the counts above over from zero." = "把上面的数字归零重新计算。";
+"Reset" = "重置";
+"sec" = "秒";
+"min" = "分钟";
+"hr" = "小时";
+"%@ characters spoken" = "说了 %@ 字";
+"Nothing yet: hold the voice input key and speak to start counting." = "还没有记录：按住语音输入键说话，就会开始计算。";
+"%@ times in all, %@ seconds a time on average; you speak about %@ characters a minute, %@ times as fast as typing." = "累计用了 %@ 次，平均每次说 %@ 秒。你每分钟大约说 %@ 字，是打字的 %@ 倍。";

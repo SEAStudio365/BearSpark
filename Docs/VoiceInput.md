@@ -103,3 +103,17 @@ all of them in the background right after the models arrive (`prepare()`).
 - **ONNX Runtime (sherpa-onnx)**: 2–3 GB resident, growing with audio length, and
   about twice as slow.
 - **OpenCC s2twp**: also swaps vocabulary (文件 → 檔案), rewriting what was said.
+
+## Usage statistics
+
+The helper adds each take's counts to
+`~/Library/Application Support/BearSpark/Voice/VoiceStats.plist`
+(`UsageStats.swift`): characters (a Han character, an English word or a run of
+digits is one), takes, seconds of speech and seconds waiting for the text, for
+today, this week (from Monday) and all time. Never the text itself.
+
+The Preferences' Voice pane (`TakaoVoice.m`, macOS 15 and later) shows the time
+saved against typing 40 characters a minute: characters × 1.5 s, less the
+speech and waiting. Reset deletes the file. The pane also holds voice input's
+switch and key, moved from General.
+

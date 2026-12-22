@@ -14,6 +14,7 @@ file for terms.
 #import "TakaoLoadedModule.h"
 #import "TakaoSmartPhonetic.h"
 #import "TakaoUpdate.h"
+#import "TakaoVoice.h"
 #import "TakaoWindow.h"
 
 @interface TakaoPreference (Private)
@@ -38,6 +39,46 @@ static NSString *TakaoPaneIconName(NSString *identifier) {
     UpdateToolbarItemIdentifier : @"update",
   };
   return [names objectForKey:identifier];
+}
+
+// The tab's image: the bundle's, or for the Voice pane a waveform on a
+// rounded square, drawn to sit with the bundle's icons.
+static NSImage *TakaoPaneIcon(NSString *identifier) {
+  if (![identifier isEqualToString:VoiceToolbarItemIdentifier])
+    return [NSImage imageNamed:TakaoPaneIconName(identifier)];
+  static NSImage *voice = nil;
+  if (!voice) {
+    NSImage *symbol = [[NSImage imageWithSystemSymbolName:@"waveform"
+                                 accessibilityDescription:nil]
+        imageWithSymbolConfiguration:
+            [[NSImageSymbolConfiguration configurationWithPointSize:64
+                                                             weight:NSFontWeightBold]
+                configurationByApplyingConfiguration:
+                    [NSImageSymbolConfiguration
+                        configurationWithPaletteColors:@[ [NSColor whiteColor] ]]]];
+    voice = [[NSImage imageWithSize:NSMakeSize(128, 128)
+                            flipped:NO
+                     drawingHandler:^BOOL(NSRect rect) {
+                       NSRect square = NSInsetRect(rect, 8, 8);
+                       NSGradient *fill = [[[NSGradient alloc]
+                           initWithStartingColor:TakaoFormRGB(0x9B6FD6, 1)
+                                     endingColor:TakaoFormRGB(0x6E45B8, 1)]
+                           autorelease];
+                       [fill drawInBezierPath:[NSBezierPath
+                                                  bezierPathWithRoundedRect:square
+                                                                    xRadius:26
+                                                                    yRadius:26]
+                                        angle:-90];
+                       NSSize size = [symbol size];
+                       CGFloat scale = 76 / MAX(size.width, size.height);
+                       size = NSMakeSize(size.width * scale, size.height * scale);
+                       [symbol drawInRect:NSMakeRect(NSMidX(rect) - size.width / 2,
+                                                     NSMidY(rect) - size.height / 2,
+                                                     size.width, size.height)];
+                       return YES;
+                     }] retain];
+  }
+  return voice;
 }
 
 // The value a slider is set to, shown beside it. The nib's labels for the
@@ -145,6 +186,19 @@ static NSMutableArray *TakaoSliderValueLabels = nil;
          _phraseView, _updateView, _pluginView
        ])
     [self _relayoutNibPane:pane];
+
+  // Voice input needs macOS 15; below it the pane is never made.
+  if (@available(macOS 15.0, *)) {
+    _takaoVoiceController = [[TakaoVoice alloc]
+        initWithSettingRows:[_takaoGlobalController voiceSettingRows]];
+    _voiceView = [[_takaoVoiceController view] retain];
+    // The helper adds to the counts while the window is away.
+    [[NSNotificationCenter defaultCenter]
+        addObserver:_takaoVoiceController
+           selector:@selector(refresh)
+               name:NSApplicationDidBecomeActiveNotification
+             object:nil];
+  }
 
   // No toolbar: the panes share a header of their own drawn under a clear
   // title bar.
@@ -788,7 +842,7 @@ static NSView *TakaoNibWideContent(NSArray *wides, NSView *pane) {
 
   NSMutableArray *tabs = [NSMutableArray array];
   for (NSString *identifier in [self toolbarDefaultItemIdentifiers:nil]) {
-    NSImage *icon = [[[NSImage imageNamed:TakaoPaneIconName(identifier)] copy]
+    NSImage *icon = [[TakaoPaneIcon(identifier) copy]
         autorelease];
     [icon setSize:NSMakeSize(16, 16)];
     NSButton *button = [NSButton buttonWithTitle:LFLSTR(identifier)
@@ -821,6 +875,16 @@ static NSView *TakaoNibWideContent(NSArray *wides, NSView *pane) {
   NSStackView *tabRow =
       TakaoFormStack(tabs, NSUserInterfaceLayoutOrientationHorizontal, 12);
   [tabRow setAlignment:NSLayoutAttributeBottom];
+  // With every pane shown the tabs outgrow the page: close them up, then
+  // shrink their text, rather than run past its edge.
+  CGFloat available = TakaoFormPaneWidth - TakaoFormMargin * 2;
+  if ([tabs count] > 1 && [tabRow fittingSize].width > available) {
+    CGFloat tabsWidth = [tabRow fittingSize].width - 12 * ([tabs count] - 1);
+    [tabRow setSpacing:MAX(4, floor((available - tabsWidth) / ([tabs count] - 1)))];
+    if ([tabRow fittingSize].width > available)
+      for (NSButton *button in _tabButtons)
+        [button setFont:[NSFont systemFontOfSize:12]];
+  }
 
   NSView *hairline = TakaoFormHairline();
   NSStackView *header = TakaoFormStack(
@@ -924,6 +988,10 @@ static NSView *TakaoNibWideContent(NSArray *wides, NSView *pane) {
   else if ([identifier
                isEqualToString:PluginToolbarItemIdentifier])
     view = _pluginView;
+  else if ([identifier isEqualToString:VoiceToolbarItemIdentifier]) {
+    view = _voiceView;
+    [_takaoVoiceController refresh];
+  }
 
   if (view != _generalView) {
     [[NSColorPanel sharedColorPanel] orderOut:self];
@@ -932,7 +1000,7 @@ static NSView *TakaoNibWideContent(NSArray *wides, NSView *pane) {
   if (!view) return;
   [self _selectTabWithIdentifier:identifier];
   [self setActiveView:view animate:flag];
-  [self setAppIcon:[NSImage imageNamed:TakaoPaneIconName(identifier)]];
+  [self setAppIcon:TakaoPaneIcon(identifier)];
   [TakaoSwitch syncMirroredControls];
   [window setTitle:LFLSTR(identifier)];
 
