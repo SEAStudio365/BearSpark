@@ -6,6 +6,7 @@ file for terms.
 // [AUTO_HEADER]
 
 #import "TakaoGlobal.h"
+#import "TakaoVoice.h"
 
 #import "../../Frameworks/ChiakiSupport/Headers/ChiakiTextInputSource.h"
 #import "../../Loaders/OSX-IMK/CVCapsLockDelayOverride.h"
@@ -713,6 +714,11 @@ file for terms.
 - (IBAction)writePreference:(id)sender {
   [self updateDictionary];
   [self doWrite];
+  // The Voice pane offers the model when there is none yet.
+  if (sender == _voiceInputCheckBox && [_voiceInputCheckBox intValue])
+    [[NSNotificationCenter defaultCenter]
+        postNotificationName:TakaoVoiceInputTurnedOnNotification
+                      object:self];
 }
 - (IBAction)testSound:(id)sender {
   if (_sound) {

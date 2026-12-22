@@ -8,6 +8,8 @@
 
 NSString *const TakaoVoicePaneDidResizeNotification =
     @"TakaoVoicePaneDidResizeNotification";
+NSString *const TakaoVoiceInputTurnedOnNotification =
+    @"TakaoVoiceInputTurnedOnNotification";
 
 // Where the model comes from: SEAStudio's Core ML conversion of
 // FireRedASR2-AED and FireRedPunc. manifest.json there lists every file with
@@ -171,6 +173,7 @@ static NSString *TakaoVoiceNumber(double value) {
 @implementation TakaoVoice
 
 - (void)dealloc {
+  [[NSNotificationCenter defaultCenter] removeObserver:self];
   [_session invalidateAndCancel];
   [_session release];
   [_manifestData release];
@@ -248,6 +251,11 @@ static NSString *TakaoVoiceNumber(double value) {
   if (!(self = [super init])) return nil;
   _cardValues = [[NSMutableArray alloc] init];
   _cardDetails = [[NSMutableArray alloc] init];
+  [[NSNotificationCenter defaultCenter]
+      addObserver:self
+         selector:@selector(_voiceInputTurnedOn:)
+             name:TakaoVoiceInputTurnedOnNotification
+           object:nil];
 
   NSButton *reset = [NSButton buttonWithTitle:LFLSTR(@"Reset")
                                        target:self
@@ -661,6 +669,31 @@ static NSString *TakaoVoiceNumber(double value) {
       [self _refreshModel];
     });
   });
+}
+
+// Switching voice input on is when the model is wanted: offer it then,
+// rather than let the first take find out it is missing.
+- (void)_voiceInputTurnedOn:(NSNotification *)note {
+  if (TakaoVoiceModelPresent()) return;
+  if (_modelState != TakaoVoiceModelMissing && _modelState != TakaoVoiceModelFailed)
+    return;
+  NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+  [alert setMessageText:LFLSTR(@"Download the voice model now?")];
+  [alert setInformativeText:LFLSTR(@"Voice input needs it first: about 1.2 GB "
+                                   @"to download. After that, everything runs "
+                                   @"on this Mac and nothing you say is uploaded.")];
+  [alert addButtonWithTitle:LFLSTR(@"Download")];
+  [alert addButtonWithTitle:LFLSTR(@"Later")];
+  void (^answer)(NSModalResponse) = ^(NSModalResponse response) {
+    if (response == NSAlertFirstButtonReturn &&
+        (_modelState == TakaoVoiceModelMissing || _modelState == TakaoVoiceModelFailed))
+      [self _startDownload];
+  };
+  NSWindow *window = [_view window];
+  if (window)
+    [alert beginSheetModalForWindow:window completionHandler:answer];
+  else
+    answer([alert runModal]);
 }
 
 - (void)_confirmDelete {

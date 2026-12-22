@@ -36,3 +36,5 @@
 
 // Posted with the pane as object when its height changed.
 extern NSString *const TakaoVoicePaneDidResizeNotification;
+// Posted by the general settings when voice input is switched on.
+extern NSString *const TakaoVoiceInputTurnedOnNotification;

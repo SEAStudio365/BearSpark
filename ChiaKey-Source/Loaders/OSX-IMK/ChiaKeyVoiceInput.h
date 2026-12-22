@@ -44,6 +44,7 @@ enum {
   ChiaKeyVoiceText = 13,
   ChiaKeyVoiceFailed = 14,
   ChiaKeyVoiceLevel = 15,  // a Float32 RMS while recording
+  ChiaKeyVoiceReady = 16,  // ready, after a take was turned away while preparing
 };
 
 static const NSTimeInterval ChiaKeyVoiceHoldDelay = 0.3;
@@ -596,6 +597,9 @@ static CFDataRef ChiaKeyVoicePortCallback(CFMessagePortRef port, SInt32 msgid,
       _state = ChiaKeyVoiceIdle;
       [self _hidePanel];
       if ([text length]) [CVNotifyController notify:text];
+      break;
+    case ChiaKeyVoiceReady:
+      [CVNotifyController notify:@"語音輸入準備好了，按住語音鍵就能說話。"];
       break;
     default:
       break;

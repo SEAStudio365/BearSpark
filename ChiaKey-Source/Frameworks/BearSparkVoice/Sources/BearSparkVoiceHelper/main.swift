@@ -24,6 +24,7 @@ enum Message: Int32 {
     // helper → input method
     case listening = 11, recognizing = 12, text = 13, failed = 14
     case level = 15   // a Float32 RMS, about 20 times a second, for the indicator
+    case ready = 16   // the models are ready, after a take was turned away while they prepared
 }
 
 let imeIdentifier: String = {
@@ -145,6 +146,10 @@ final class Helper: NSObject, NSApplicationDelegate {
     private var engineError: String?
     private var port: CFMessagePort?
     private var take = 0   // which recording a result belongs to; a newer one drops it
+    // What the main thread knows of the engine (loadEngine runs on `work`).
+    private enum Readiness { case preparing, ready, missing }
+    private var readiness = Readiness.preparing
+    private var tellWhenReady = false   // a take was turned away while preparing
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         recorder.onLevel = { [weak self] rms in
@@ -167,6 +172,7 @@ final class Helper: NSObject, NSApplicationDelegate {
         let data = Bundle.main.resourceURL!.appendingPathComponent("VoiceData")
         engine = nil
         engineError = nil
+        DispatchQueue.main.async { self.readiness = .preparing }
         EngineState.preparing.write()
         do {
             try VoiceEngine.compilePackages(in: modelsDirectory)
@@ -181,11 +187,19 @@ final class Helper: NSObject, NSApplicationDelegate {
             log(String(format: "ready, prepared in %.1fs", Date().timeIntervalSince(t)))
             engine = e
             EngineState.ready.write()
+            DispatchQueue.main.async {
+                self.readiness = .ready
+                if self.tellWhenReady {
+                    self.tellWhenReady = false
+                    self.send(.ready)
+                }
+            }
             let freed = EngineCache.removeStale(preparedSince: t)
             if freed > 0 { log("removed \(freed / 1_000_000) MB of stale Neural Engine cache") }
         } catch {
             engineError = "\(error)"
             EngineState.missing.write()
+            DispatchQueue.main.async { self.readiness = .missing }
             log("cannot load the models from \(modelsDirectory.path): \(error)")
         }
     }
@@ -227,6 +241,21 @@ final class Helper: NSObject, NSApplicationDelegate {
             if recorder.running { _ = recorder.stop() }
             if AVCaptureDevice.authorizationStatus(for: .audio) == .denied {
                 send(.failed, "麥克風權限被關閉了，請到「系統設定 › 隱私權與安全性 › 麥克風」打開 BearSparkVoice")
+                return
+            }
+            // Recording now would only keep the user waiting behind the
+            // preparing (a minute or two the first time), or for nothing.
+            switch readiness {
+            case .ready:
+                break
+            case .preparing:
+                tellWhenReady = true
+                send(.failed, "語音正在這台 Mac 上準備，第一次約需 1～2 分鐘，好了會通知你")
+                return
+            case .missing:
+                send(.failed, "還沒下載語音模型，請到偏好設定的「語音」分頁下載")
+                // the models may have arrived since; the next take will find them
+                work.async { self.loadEngine() }
                 return
             }
             do {
