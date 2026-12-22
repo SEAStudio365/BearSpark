@@ -59,7 +59,9 @@ let resources = VoiceEngine.Resources(
     models: URL(fileURLWithPath: args[1]),
     openCC: source.appendingPathComponent("ModulePackages/OVOFHanConvert/OpenCC"),
     casing: source.appendingPathComponent("DataTables/voice-casing.txt"),
-    englishWords: source.appendingPathComponent("DataTables/english-words.txt"))
+    englishWords: source.appendingPathComponent("DataTables/english-words.txt"),
+    personal: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("BearSpark"))
 
 do {
     print(String(format: "start footprint %.0f MB", footprintMB()))
@@ -85,6 +87,7 @@ do {
         try f.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: URL(fileURLWithPath: args[4]))
         print("\(f.count / 80) frames")
     case "finish":
+        print("personal words: \(engine.personalWordCount)")
         for raw in args.dropFirst(3) { print(try engine.finish(raw: raw)) }
     case "prepare":
         let t = Date()

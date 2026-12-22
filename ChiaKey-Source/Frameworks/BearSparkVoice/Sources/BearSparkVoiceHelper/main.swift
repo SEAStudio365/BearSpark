@@ -145,7 +145,8 @@ final class Helper: NSObject, NSApplicationDelegate {
                 models: modelsDirectory,
                 openCC: data.appendingPathComponent("OpenCC"),
                 casing: data.appendingPathComponent("voice-casing.txt"),
-                englishWords: data.appendingPathComponent("english-words.txt")))
+                englishWords: data.appendingPathComponent("english-words.txt"),
+                personal: modelsDirectory.deletingLastPathComponent().deletingLastPathComponent()))
             let t = Date()
             try e.prepare()   // the Neural Engine compiles each length once; the system keeps it
             log(String(format: "ready, prepared in %.1fs", Date().timeIntervalSince(t)))
@@ -214,8 +215,8 @@ final class Helper: NSObject, NSApplicationDelegate {
                 if let engine = self.engine {
                     do {
                         let t = try autoreleasepool { try engine.transcribe(samples) }
-                        log(String(format: "%.1fs of speech in %.2fs", Double(samples.count) / VoiceEngine.sampleRate,
-                                   t.recognitionSeconds + t.cleanupSeconds))
+                        log(String(format: "%.1fs of speech in %.2fs, %d personal words", Double(samples.count) / VoiceEngine.sampleRate,
+                                   t.recognitionSeconds + t.cleanupSeconds, t.personalWords))
                         reply = (.text, t.text)
                     } catch {
                         reply = (.failed, "辨識失敗：\(error)")

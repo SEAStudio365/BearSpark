@@ -12,12 +12,17 @@ public final class VoiceEngine {
         public var openCC: URL
         public var casing: URL
         public var englishWords: URL
+        /// BearSpark's Application Support folder, for the user's own words
+        /// (SmartMandarinUserData.db) and the readings in the active lexicon.
+        /// Nil leaves them out.
+        public var personal: URL?
 
-        public init(models: URL, openCC: URL, casing: URL, englishWords: URL) {
+        public init(models: URL, openCC: URL, casing: URL, englishWords: URL, personal: URL? = nil) {
             self.models = models
             self.openCC = openCC
             self.casing = casing
             self.englishWords = englishWords
+            self.personal = personal
         }
     }
 
@@ -27,6 +32,8 @@ public final class VoiceEngine {
         public var text: String
         public var recognitionSeconds: Double
         public var cleanupSeconds: Double
+        /// How many stretches became one of the user's own words.
+        public var personalWords: Int
     }
 
     public static let sampleRate = Double(Fbank.sampleRate)
@@ -48,7 +55,8 @@ public final class VoiceEngine {
         recognizer = try Recognizer(encoder: need("FireRedEncoder.mlmodelc"), decoder: need("FireRedDecoder.mlmodelc"),
                                     dictionary: need("dict.txt"))
         punctuator = try Punctuator(model: need("FireRedPunc.mlmodelc"), vocabulary: need("punc-vocab.txt"))
-        cleanup = try TextCleanup(openCC: r.openCC, casing: r.casing, englishWords: r.englishWords)
+        cleanup = try TextCleanup(openCC: r.openCC, casing: r.casing, englishWords: r.englishWords,
+                                  personal: r.personal.map { PersonalLexicon(root: $0) })
     }
 
     /// Has the Neural Engine compile every length now, so no take waits for it.
@@ -76,13 +84,20 @@ public final class VoiceEngine {
         // each piece is punctuated on its own: a piece ends at a pause
         var text = ""
         for raw in raws { text += try punctuator.punctuate(raw) }
-        text = cleanup.clean(text)
-        return Transcript(raw: raws.joined(separator: " "), text: text,
-                          recognitionSeconds: t1.timeIntervalSince(t0), cleanupSeconds: Date().timeIntervalSince(t1))
+        let cleaned = cleanup.clean(text)
+        return Transcript(raw: raws.joined(separator: " "), text: cleaned.text,
+                          recognitionSeconds: t1.timeIntervalSince(t0), cleanupSeconds: Date().timeIntervalSince(t1),
+                          personalWords: cleaned.personalWords)
     }
 
     /// The text clean-up alone (punctuation, conversion, casing, spacing); for testing.
     public func finish(raw: String) throws -> String {
-        cleanup.clean(try punctuator.punctuate(raw))
+        cleanup.clean(try punctuator.punctuate(raw)).text
+    }
+
+    /// How many of the user's own words are loaded; for testing.
+    public var personalWordCount: Int {
+        cleanup.personal?.refreshIfNeeded()
+        return cleanup.personal?.wordCount ?? 0
     }
 }

@@ -48,6 +48,18 @@ was, and its family flag whether it is down.
    `DataTables/voice-casing.txt` and `english-words.txt`; OpenCC `s2tw` on the
    dictionaries in `ModulePackages/OVOFHanConvert/OpenCC`; spaces between Han and
    English or digits, by BearSpark's auto-spacing rule.
+5. **The user's own words** (`PersonalLexicon.swift`): a stretch that reads like
+   one of the user's words becomes that word, so a name comes out as they write
+   it. Words come from `SmartMandarinUserData.db` (read-only, reread when it
+   changes); readings from the active LexiconV2 package's unigrams, each
+   character's everyday readings only (within 1.5 log10 of its commonest; 有 as
+   ㄧㄡˋ would make 有希望 a name).
+   - *Added* words (`user_unigrams`): any exact homophone; three characters or
+     more also with other tones, where what was heard is no lexicon word.
+   - *Learned* words (two characters or more from the candidate, context and
+     bigram caches): only where what was heard is no lexicon word or a rarer
+     one, and the stretch cuts through no lexicon word (專案的 keeps 案, though
+     the user once picked 按的).
 
 ## Models
 

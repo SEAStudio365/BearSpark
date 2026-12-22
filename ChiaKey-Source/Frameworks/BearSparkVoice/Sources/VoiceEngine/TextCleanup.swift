@@ -8,8 +8,10 @@ final class TextCleanup {
     private let converter: S2TWConverter
     private let casing: [String: String]
     private let englishWords: [String: String]
+    let personal: PersonalLexicon?
 
-    init(openCC: URL, casing casingURL: URL, englishWords englishURL: URL) throws {
+    init(openCC: URL, casing casingURL: URL, englishWords englishURL: URL, personal: PersonalLexicon? = nil) throws {
+        self.personal = personal
         converter = try S2TWConverter(directory: openCC)
         var c: [String: String] = [:]
         for w in try TextCleanup.lines(casingURL) { c[w.lowercased()] = w }
@@ -30,8 +32,15 @@ final class TextCleanup {
         }
     }
 
-    func clean(_ punctuated: String) -> String {
-        TextCleanup.autoSpace(converter.convert(restoreCasing(punctuated)))
+    /// Returns the text and how many of the user's words went into it.
+    func clean(_ punctuated: String) -> (text: String, personalWords: Int) {
+        var text = converter.convert(restoreCasing(punctuated))
+        var replaced = 0
+        if let personal {
+            personal.refreshIfNeeded()
+            (text, replaced) = personal.correct(text)
+        }
+        return (TextCleanup.autoSpace(text), replaced)
     }
 
     /// The recognizer hears every English word in capitals and the punctuator
