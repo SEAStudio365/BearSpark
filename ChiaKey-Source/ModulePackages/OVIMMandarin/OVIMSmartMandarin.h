@@ -946,6 +946,16 @@ class ManjusriComposer {
             }
           }
           m_pendingStartEnd = 0;
+          // A 1.x pick kept under the start alone still applies when no pick
+          // under the 2.0 key does (Graph::build). Corrected to anything else
+          // it has been disowned: a revert to the lexicon's answer writes no
+          // 2.0 row to outrank it, so unless it goes it wins again next time.
+          if (atStart) {
+            const string legacy = m_LM->fetchCachedContextOverrideSelection(
+                previous, node.queryString());
+            if (legacy.size() && legacy != candi.first.first)
+              m_LM->removeCachedContextSelection(previous, node.queryString());
+          }
           if (node.isTextLexiconFirstCandidate(candi.first.first) &&
               !keepLexiconFirst) {
             m_LM->removeCachedContextSelection(context, node.queryString());

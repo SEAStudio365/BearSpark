@@ -215,6 +215,77 @@ int main(int argc, char** argv) {
     delete db;
   }
 
+  // ---- a 1.x sentence-start pick gives way once the user corrects it ----
+  // 1.x kept a sentence-start pick under the start alone ("! Z"). 2.0 still
+  // honours one, but only cleared rows under its own keys, so reverting to the
+  // lexicon's answer -- which writes nothing -- left the old pick in force:
+  // 鐘 for every sentence-initial ㄓㄨㄥ, however often 中 was picked.
+  {
+    const string path = tempDir + "/learning-reversal-legacy-start.db";
+    OVSQLiteConnection* db = BuildFixture(path);
+    if (!db) {
+      cerr << "cannot open fixture" << endl;
+      return 1;
+    }
+    db->execute("INSERT INTO user_context_override_cache VALUES('! Z', 'RARE')");
+
+    // Scoped: statements must be finalized before delete db below.
+    {
+      LanguageModel lm(db, 0, false, false, false, true, true);
+      Node::SetUNK(lm.UNKUnigram().probability, lm.UNKUnigram().backoff);
+      lm.loadUserBigramCache();
+      lm.loadUserCandidateOverrideCache();
+
+      // the old pick still applies until the user says otherwise...
+      CHECK(Type(&lm, z, "") == "RARE");
+      // ...and confirming it keeps it
+      Type(&lm, z, "RARE");
+      lm.saveUserBigramCacheAndCandidateOverrideCache(true, true);
+      CHECK(OverrideFor(db, "user_context_override_cache", "! Z") == "RARE");
+
+      // correcting it to the lexicon's own answer retires it
+      Type(&lm, z, "COMMON");
+      lm.saveUserBigramCacheAndCandidateOverrideCache(true, true);
+      CHECK(OverrideFor(db, "user_context_override_cache", "! Z").empty());
+      CHECK(Type(&lm, z, "") == "COMMON");
+    }
+    delete db;
+
+    // the same in a longer sentence, where the start has a reading after it
+    db = BuildFixture(path);
+    db->execute("INSERT INTO user_context_override_cache VALUES('! Z', 'RARE')");
+    {
+      LanguageModel lm(db, 0, false, false, false, true, true);
+      Node::SetUNK(lm.UNKUnigram().probability, lm.UNKUnigram().backoff);
+      lm.loadUserBigramCache();
+      lm.loadUserCandidateOverrideCache();
+
+      vector<string> zp;
+      zp.push_back("Z");
+      zp.push_back("P");
+      CHECK(Type(&lm, zp, "") == "RAREP");
+      {
+        ManjusriComposer composer(&lm);
+        composer.clear();
+        composer.insertAt(1, "Z");
+        composer.insertAt(2, "P");
+        composer.update();
+        vector<string> candidates =
+            composer.collectCandidates(composer.cursorLeftBound(), false);
+        for (size_t i = 0; i < candidates.size(); i++)
+          if (candidates[i] == "COMMON") {
+            composer.chooseCandidate(i);
+            break;
+          }
+      }
+      lm.saveUserBigramCacheAndCandidateOverrideCache(true, true);
+      CHECK(OverrideFor(db, "user_context_override_cache", "! Z").empty());
+      CHECK(Type(&lm, zp, "") == "COMMONP");
+      CHECK(Type(&lm, z, "") == "COMMON");
+    }
+    delete db;
+  }
+
   if (failures) {
     cerr << "TestLearningReversal: " << failures << " failure(s)" << endl;
     return 1;
