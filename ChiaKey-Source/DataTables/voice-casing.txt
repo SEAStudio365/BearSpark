@@ -1,0 +1,109 @@
+# How voice input writes English words. The recognizer hears every English
+# word in capitals (IPHONE, MONDAY); a word listed here comes out spelled as
+# listed, one that english-words.txt knows comes out in lower case, and
+# anything else (USB, API) stays in capitals.
+#
+# One word per line, spelled the way it should appear; # starts a comment.
+# Matching ignores case.
+
+I
+
+# Apple
+iPhone
+iPad
+iPod
+iMac
+Mac
+MacBook
+macOS
+iOS
+iPadOS
+watchOS
+AirPods
+AirDrop
+iCloud
+FaceTime
+Siri
+Apple
+Xcode
+
+# AI
+ChatGPT
+OpenAI
+Claude
+Anthropic
+Gemini
+Copilot
+DeepSeek
+Midjourney
+Perplexity
+
+# Services and brands
+Google
+Gmail
+YouTube
+Facebook
+Instagram
+WhatsApp
+Telegram
+Discord
+Slack
+Notion
+Obsidian
+Figma
+Canva
+GitHub
+GitLab
+Dropbox
+Netflix
+Spotify
+Uber
+Airbnb
+Amazon
+Microsoft
+Windows
+Excel
+PowerPoint
+Outlook
+Zoom
+Android
+Samsung
+Sony
+Nintendo
+Tesla
+Dcard
+PTT
+Shopee
+Momo
+LINE
+
+# Days and months
+Monday
+Tuesday
+Wednesday
+Thursday
+Friday
+Saturday
+Sunday
+January
+February
+April
+June
+July
+August
+September
+October
+November
+December
+
+# Common acronyms and mixed-case words
+OK
+PDF
+JavaScript
+TypeScript
+Python
+PowerShell
+WiFi
+Bluetooth
+email
+app

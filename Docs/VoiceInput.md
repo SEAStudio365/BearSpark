@@ -1,0 +1,76 @@
+# Voice input
+
+Hold a chosen modifier key, speak, release: the text appears where the caret is.
+Recognition runs on the Mac, with FireRedASR2-AED for speech and FireRedPunc for
+punctuation, both on Core ML. Needs macOS 15 (Core ML state and multifunction
+models); on older systems the feature is hidden.
+
+## Pieces
+
+| Piece | Where | Does |
+| --- | --- | --- |
+| `VoiceEngine` | `ChiaKey-Source/Frameworks/BearSparkVoice` | audio → text |
+| `voice-cli` | same package | runs the engine on audio files, for testing |
+| helper app | not yet | records while the key is held, runs the engine |
+| IME | `OpenVanillaController.mm` | not yet: watches the key, inserts the text |
+
+## The engine, step by step
+
+1. **Features**: Kaldi fbank, 80 mel bins, on samples at int16 scale, then the
+   model's CMVN (`Fbank.swift`). Matches kaldi_native_fbank to about 1e-6 on
+   average.
+2. **Recognition** (`Recognizer.swift`): the encoder runs on the Neural Engine at a
+   fixed length (10, 20, 30 or 60 s, padded and masked); the greedy decoder runs on
+   the CPU with its K/V cache in Core ML state. Audio over 60 s is cut at the
+   quietest 100 ms between 45 and 55 s into each piece. Output: Simplified
+   Chinese, English in capitals, no punctuation.
+3. **Punctuation** (`Punctuator.swift`): BERT tokenization, then ，。？！ after
+   each token. Each recognized piece is punctuated on its own, and text over 500
+   tokens goes through in overlapping windows.
+4. **Clean-up** (`TextCleanup.swift`): English casing from
+   `DataTables/voice-casing.txt` and `english-words.txt`; OpenCC `s2tw` on the
+   dictionaries in `ModulePackages/OVOFHanConvert/OpenCC`; spaces between Han and
+   English or digits, by BearSpark's auto-spacing rule.
+
+## Models
+
+| File | Size | Runs on |
+| --- | --- | --- |
+| `FireRedEncoder` | 824 MB (int8 weights) | Neural Engine |
+| `FireRedDecoder` | 364 MB (int8 weights) | CPU |
+| `FireRedPunc` | about 100 MB (int8 weights) | CPU |
+
+Encoder and decoder are multifunction packages, one function per length
+(`f1000` … `f6000`), sharing one copy of the weights. The 10 and 20 s lengths
+stay loaded (about 150–250 MB in all); 30 and 60 s are loaded for a take that
+needs them and released after it.
+
+The scripts that convert the upstream PyTorch checkpoint live outside the repo for
+now (`artifacts/voice-coreml/scripts`).
+
+## Measured (M4 Pro)
+
+| Speech | Waits |
+| --- | --- |
+| 5–7 s | 0.3–0.4 s |
+| 11–13 s | 0.75–0.9 s |
+| 38 s | 3.3 s |
+| 52 s | 4.1 s |
+| 77 s (two pieces) | about 5.5 s |
+
+Clean-up adds 5–30 ms. The Neural Engine compiles each length the first time it is
+loaded, 13–25 s apiece; the system keeps the result, so the helper should compile
+all of them in the background right after the models arrive (`prepare()`).
+
+## Dead ends
+
+- **GPU**: MPSGraph never finished compiling the full encoder (over 20 minutes).
+  Fixed-length one-layer models work on the GPU; the full model does not.
+- **Decoder on the Neural Engine**: refused at load (error -14), so it runs on the CPU.
+- **Flexible input lengths**: fail on both GPU and Neural Engine; hence the fixed lengths.
+- **Punctuation on the GPU**: a new graph for every input length; memory went past 7 GB.
+- **coremltools' Python runtime** crashes at random with multifunction stateful
+  models; Core ML from Swift does not.
+- **ONNX Runtime (sherpa-onnx)**: 2–3 GB resident, growing with audio length, and
+  about twice as slow.
+- **OpenCC s2twp**: also swaps vocabulary (文件 → 檔案), rewriting what was said.
