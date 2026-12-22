@@ -263,8 +263,7 @@ static NSString *TakaoVoiceNumber(double value) {
   NSMutableArray *rows = [NSMutableArray array];
   [rows addObject:TakaoFormHeadingWithNote(
                       LFLSTR(@"Time saved"),
-                      LFLSTR(@"Against typing 40 characters a minute, less the "
-                             @"time spent speaking and waiting for the text. "
+                      LFLSTR(@"Saved against typing 40 characters a minute. "
                              @"Only counts are kept, never what you said."))];
   [rows addObject:[self _statsBlock]];
   [rows addObject:TakaoFormHeading(LFLSTR(@"Model download"))];
@@ -796,14 +795,12 @@ static double TakaoVoiceSaved(NSDictionary *bucket) {
   double speech = [[total objectForKey:@"SpeechSeconds"] doubleValue];
   double chars = [[total objectForKey:@"Characters"] doubleValue];
   if (takes < 1 || speech <= 0) {
-    [_summary setStringValue:LFLSTR(@"Nothing yet: hold the voice input key "
-                                    @"and speak to start counting.")];
+    [_summary setStringValue:LFLSTR(@"Hold the voice input key and speak to start "
+                                    @"counting.")];
   } else {
     [_summary setStringValue:[NSString stringWithFormat:
-        LFLSTR(@"%@ times in all, %@ seconds a time on average; you speak "
-               @"about %@ characters a minute, %@ times as fast as typing."),
-        TakaoVoiceNumber(takes), TakaoVoiceNumber(speech / takes),
-        TakaoVoiceNumber(chars / speech * 60),
+        LFLSTR(@"Used %@ times; speaking is %@ times as fast as typing."),
+        TakaoVoiceNumber(takes),
         [NSString stringWithFormat:@"%.1f",
                                    chars / speech * 60 / TakaoVoiceTypingSpeed]]];
   }
