@@ -35,6 +35,7 @@ static NSString *TakaoPaneIconName(NSString *identifier) {
     SimplexToolbarItemIdentifier : @"simplex",
     GenericToolbarItemIdentifier : @"generic",
     PluginToolbarItemIdentifier : @"plugin",
+    InputMethodsToolbarItemIdentifier : @"phonetic",
     PhraseToolbarItemIdentifier : @"phrase",
     UpdateToolbarItemIdentifier : @"update",
   };
@@ -215,7 +216,13 @@ static NSMutableArray *TakaoSliderValueLabels = nil;
   [self _buildHeader];
   [window center];
 
+  // `-TakaoInitialPane Voice` (or Cangjie, …; several, comma-separated, are
+  // shown in turn) on the command line opens another pane first; for testing.
+  NSString *initial =
+      [[NSUserDefaults standardUserDefaults] stringForKey:@"TakaoInitialPane"];
   [self _showPaneWithIdentifier:GeneralToolbarItemIdentifier animate:NO];
+  for (NSString *each in [initial componentsSeparatedByString:@","])
+    if ([each length]) [self _showPaneWithIdentifier:each animate:NO];
   [window center];
 
   // Other controllers fill their check boxes in their own awakeFromNib, which
@@ -279,6 +286,10 @@ static NSMutableArray *TakaoSliderValueLabels = nil;
   NSScreen *screen = [window screen] ? [window screen] : [NSScreen mainScreen];
   CGFloat maxPaneHeight =
       MIN(720, NSHeight([screen visibleFrame]) - 40) - headerHeight - chromeHeight;
+  // Off with the old pane first: the new one may be the same view going into
+  // (or out of) a scroll view, and removing the old after would take it away.
+  [_activePaneView removeFromSuperview];
+  _activePaneView = nil;
   NSView *shown = view;
   if (paneHeight > maxPaneHeight) {
     if (!_paneScrollViews)
@@ -306,7 +317,6 @@ static NSMutableArray *TakaoSliderValueLabels = nil;
   }
   CGFloat contentHeight = headerHeight + paneHeight;
 
-  if (_activePaneView != shown) [_activePaneView removeFromSuperview];
   _activePaneView = shown;
   view = shown;
 
@@ -974,32 +984,95 @@ static NSView *TakaoNibWideContent(NSArray *wides, NSView *pane) {
   [self _showPaneWithIdentifier:[sender itemIdentifier] animate:YES];
 }
 
+#pragma mark The input methods tab
+
+- (NSView *)_paneForInputMethod:(NSString *)identifier {
+  if ([identifier isEqualToString:PhoneticToolbarItemIdentifier]) return _phoneticView;
+  if ([identifier isEqualToString:CangjieToolbarItemIdentifier]) return _cangjieView;
+  if ([identifier isEqualToString:SimplexToolbarItemIdentifier]) return _simpexView;
+  if ([identifier isEqualToString:GenericToolbarItemIdentifier]) return _genericSettingView;
+  if ([identifier isEqualToString:PluginToolbarItemIdentifier]) return _pluginView;
+  return nil;
+}
+
+// The segmented control over the input method's pane. Generic is always
+// there (tables are imported from it); Plugins only with modules loaded.
+- (NSView *)_inputMethodsViewShowing:(NSString *)identifier {
+  if (!_inputMethodsView) {
+    NSMutableArray *ids = [NSMutableArray arrayWithObjects:
+        PhoneticToolbarItemIdentifier, CangjieToolbarItemIdentifier,
+        SimplexToolbarItemIdentifier, GenericToolbarItemIdentifier, nil];
+    if (_hasLoadedModules) [ids addObject:PluginToolbarItemIdentifier];
+    _inputMethodIdentifiers = [ids copy];
+    NSMutableArray *labels = [NSMutableArray array];
+    for (NSString *each in ids) [labels addObject:LFLSTR(each)];
+    _inputMethodsControl = [[NSSegmentedControl
+        segmentedControlWithLabels:labels
+                      trackingMode:NSSegmentSwitchTrackingSelectOne
+                            target:self
+                            action:@selector(_inputMethodPicked:)] retain];
+    [_inputMethodsControl setFont:[NSFont systemFontOfSize:13]];
+    [_inputMethodsControl setControlSize:NSControlSizeLarge];
+    [_inputMethodsControl sizeToFit];
+    _inputMethodsView = [[NSView alloc] init];
+  }
+  if (![_inputMethodIdentifiers containsObject:identifier])
+    identifier = PhoneticToolbarItemIdentifier;
+  [_inputMethodIdentifier release];
+  _inputMethodIdentifier = [identifier retain];
+  [_inputMethodsControl
+      setSelectedSegment:[_inputMethodIdentifiers indexOfObject:identifier]];
+
+  NSView *pane = [self _paneForInputMethod:identifier];
+  for (NSView *each in [[[_inputMethodsView subviews] copy] autorelease])
+    [each removeFromSuperview];
+  // The control sits above the pane's own top inset.
+  const CGFloat above = 20, below = 8;
+  NSSize control = [_inputMethodsControl frame].size;
+  CGFloat paneHeight = NSHeight([pane frame]);
+  CGFloat height = above + control.height + below + paneHeight;
+  [_inputMethodsView setFrameSize:NSMakeSize(TakaoFormPaneWidth, height)];
+  [pane setFrameOrigin:NSMakePoint(
+                           floor((TakaoFormPaneWidth - NSWidth([pane frame])) / 2), 0)];
+  [_inputMethodsControl
+      setFrameOrigin:NSMakePoint(TakaoFormMargin, paneHeight + below)];
+  [_inputMethodsView addSubview:pane];
+  [_inputMethodsView addSubview:_inputMethodsControl];
+  // Its height changes with the pane: let the next show decide afresh
+  // whether it needs a scroll view.
+  [_paneScrollViews removeObjectForKey:_inputMethodsView];
+  return _inputMethodsView;
+}
+
+- (void)_inputMethodPicked:(NSSegmentedControl *)sender {
+  NSInteger index = [sender selectedSegment];
+  if (index < 0 || index >= (NSInteger)[_inputMethodIdentifiers count]) return;
+  // At once: an animated resize ran with the new pane already in place.
+  [self _showPaneWithIdentifier:[_inputMethodIdentifiers objectAtIndex:index]
+                        animate:NO];
+}
+
 - (void)_showPaneWithIdentifier:(NSString *)identifier animate:(BOOL)flag {
   NSView *view = nil;
-
-  if ([identifier isEqualToString:GeneralToolbarItemIdentifier])
+  // A single input method's identifier now opens it within its tab.
+  NSString *tab = identifier;
+  NSString *iconIdentifier = identifier;
+  if ([identifier isEqualToString:InputMethodsToolbarItemIdentifier] ||
+      [self _paneForInputMethod:identifier]) {
+    NSString *method = [identifier isEqualToString:InputMethodsToolbarItemIdentifier]
+        ? (_inputMethodIdentifier ? _inputMethodIdentifier : PhoneticToolbarItemIdentifier)
+        : identifier;
+    view = [self _inputMethodsViewShowing:method];
+    tab = InputMethodsToolbarItemIdentifier;
+    iconIdentifier = _inputMethodIdentifier;
+  } else if ([identifier isEqualToString:GeneralToolbarItemIdentifier])
     view = _generalView;
-  else if ([identifier
-               isEqualToString:PhoneticToolbarItemIdentifier])
-    view = _phoneticView;
-  else if ([identifier
-               isEqualToString:CangjieToolbarItemIdentifier])
-    view = _cangjieView;
-  else if ([identifier
-               isEqualToString:SimplexToolbarItemIdentifier])
-    view = _simpexView;
   else if ([identifier
                isEqualToString:PhraseToolbarItemIdentifier])
     view = _phraseView;
   else if ([identifier
                isEqualToString:UpdateToolbarItemIdentifier])
     view = _updateView;
-  else if ([identifier
-               isEqualToString:GenericToolbarItemIdentifier])
-    view = _genericSettingView;
-  else if ([identifier
-               isEqualToString:PluginToolbarItemIdentifier])
-    view = _pluginView;
   else if ([identifier isEqualToString:VoiceToolbarItemIdentifier]) {
     view = _voiceView;
     [_takaoVoiceController refresh];
@@ -1010,11 +1083,11 @@ static NSView *TakaoNibWideContent(NSArray *wides, NSView *pane) {
   }
 
   if (!view) return;
-  [self _selectTabWithIdentifier:identifier];
+  [self _selectTabWithIdentifier:tab];
   [self setActiveView:view animate:flag];
-  [self setAppIcon:TakaoPaneIcon(identifier)];
+  [self setAppIcon:TakaoPaneIcon(iconIdentifier)];
   [TakaoSwitch syncMirroredControls];
-  [window setTitle:LFLSTR(identifier)];
+  [window setTitle:LFLSTR(tab)];
 
   if ([identifier isEqualToString:UpdateToolbarItemIdentifier] &&
       [_takaoUpdateController respondsToSelector:@selector(updatePaneDidBecomeActive)]) {

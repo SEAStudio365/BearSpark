@@ -14,17 +14,9 @@ file for terms.
 - (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
   NSMutableArray *array = [NSMutableArray array];
   [array addObject:GeneralToolbarItemIdentifier];
-  [array addObject:PhoneticToolbarItemIdentifier];
-  [array addObject:CangjieToolbarItemIdentifier];
-  [array addObject:SimplexToolbarItemIdentifier];
-  // Always present: it is where tables are imported, so it has to be
-  // reachable before the user has any.
-  [array addObject:GenericToolbarItemIdentifier];
-
-  if (_hasLoadedModules) {
-    [array addObject:PluginToolbarItemIdentifier];
-  }
-
+  // Phonetic, Cangjie, Simplex, Generic and Plugins share one tab; see
+  // -_inputMethodsViewShowing:.
+  [array addObject:InputMethodsToolbarItemIdentifier];
   [array addObject:PhraseToolbarItemIdentifier];
   if (@available(macOS 15.0, *)) [array addObject:VoiceToolbarItemIdentifier];
   [array addObject:UpdateToolbarItemIdentifier];

@@ -26,6 +26,9 @@ static NSString *UpdateToolbarItemIdentifier = @"Update";
 static NSString *GenericToolbarItemIdentifier = @"Generic";
 static NSString *PluginToolbarItemIdentifier = @"Plugins";
 static NSString *VoiceToolbarItemIdentifier = @"Voice";
+// One tab for the input methods' panes (Phonetic, Cangjie, Simplex, Generic
+// and Plugins), picked with a segmented control at its top.
+static NSString *InputMethodsToolbarItemIdentifier = @"InputMethods";
 
 /*!
         @class TakaoPreference
@@ -45,6 +48,10 @@ static NSString *VoiceToolbarItemIdentifier = @"Voice";
   IBOutlet NSView *_pluginView;
   NSView *_voiceView;    // macOS 15 and later; built in code
   id _takaoVoiceController;
+  NSView *_inputMethodsView;          // the control, then the pane picked
+  NSSegmentedControl *_inputMethodsControl;
+  NSArray *_inputMethodIdentifiers;   // in the control's order
+  NSString *_inputMethodIdentifier;   // the one shown, or last shown
 
   IBOutlet NSView *_keyboardLayoutContentView;
   IBOutlet NSView *_keyboardLayoutView;
