@@ -8,10 +8,12 @@ final class TextCleanup {
     private let converter: S2TWConverter
     private let casing: [String: String]
     private let englishWords: [String: String]
+    private let replacements: [(String, String)]
     let personal: PersonalLexicon?
 
     init(openCC: URL, casing casingURL: URL, englishWords englishURL: URL, personal: PersonalLexicon? = nil) throws {
         self.personal = personal
+        replacements = TextCleanup.replacements(beside: casingURL)
         converter = try S2TWConverter(directory: openCC)
         var c: [String: String] = [:]
         for w in try TextCleanup.lines(casingURL) { c[w.lowercased()] = w }
@@ -34,13 +36,29 @@ final class TextCleanup {
 
     /// Returns the text and how many of the user's words went into it.
     func clean(_ punctuated: String) -> (text: String, personalWords: Int) {
-        var text = converter.convert(restoreCasing(punctuated))
+        // s2tw writes 台 as 臺 (三臺, 臺灣); Taiwan writes 台 day to day
+        var text = converter.convert(restoreCasing(punctuated)).replacingOccurrences(of: "臺", with: "台")
+        for (said, meant) in replacements { text = text.replacingOccurrences(of: said, with: meant) }
         var replaced = 0
         if let personal {
             personal.refreshIfNeeded()
             (text, replaced) = personal.correct(text)
         }
+        // after the user's words, which match on Han readings
+        text = ChineseNumbers.convert(text)
         return (TextCleanup.autoSpace(TextCleanup.englishSentences(text)), replaced)
+    }
+
+    /// voice-replacements.txt, beside voice-casing.txt: how things are said
+    /// that the recognizer writes as something else (賴群主 for LINE 群組).
+    /// Optional; one "heard<TAB>meant" per line, applied in order.
+    static func replacements(beside casing: URL) -> [(String, String)] {
+        let url = casing.deletingLastPathComponent().appendingPathComponent("voice-replacements.txt")
+        guard let lines = try? lines(url) else { return [] }
+        return lines.compactMap { line in
+            let parts = line.split(separator: "\t", maxSplits: 1).map(String.init)
+            return parts.count == 2 ? (parts[0], parts[1]) : nil
+        }
     }
 
     /// Short words that are words, not acronyms. A word of one or two letters
@@ -160,15 +178,20 @@ final class TextCleanup {
     static func autoSpace(_ text: String) -> String {
         var out = ""
         var previous: Character?
+        var beforePrevious: Character?
         for c in text {
             if let p = previous {
-                if isHan(p) && isAsciiAlphanumeric(c) {
+                // 2026年12月22日, 3點15分: a date or time stays in one piece
+                // (voice only; typing spaces 年 12 as before)
+                let datePart = c.isNumber && unitsAfterNumbers.contains(p) && beforePrevious?.isNumber == true
+                if isHan(p) && isAsciiAlphanumeric(c) && !datePart {
                     out.append(" ")
                 } else if isAsciiAlphanumeric(p) && isHan(c) && !(p.isNumber && unitsAfterNumbers.contains(c)) {
                     out.append(" ")
                 }
             }
             out.append(c)
+            beforePrevious = previous
             previous = c
         }
         return out

@@ -1,0 +1,25 @@
+# How voice input fixes things the recognizer writes wrong. In Taiwan LINE is
+# often said 賴, and with a southern accent 群組 comes out as 群主.
+#
+# One "heard<TAB>meant" per line, in Traditional Chinese with English as
+# voice-casing.txt spells it; # starts a comment. Applied in order, before the
+# user's own words, numbers and spacing (spaces between Han and English are
+# added afterwards, so leave them out).
+#
+# A bare 賴 is never changed: it is a surname, and part of 依賴, 賴床, 不賴.
+
+賴群主	LINE群組
+賴群組	LINE群組
+LINE群主	LINE群組
+賴帳號	LINE帳號
+賴ID	LINE ID
+賴訊息	LINE訊息
+賴通話	LINE通話
+賴貼圖	LINE貼圖
+賴社群	LINE社群
+賴官方帳號	LINE官方帳號
+加我賴	加我LINE
+加他賴	加他LINE
+加她賴	加她LINE
+加你賴	加你LINE
+加妳賴	加妳LINE

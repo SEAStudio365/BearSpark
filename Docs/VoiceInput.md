@@ -64,8 +64,17 @@ was, and its family flag whether it is down.
    tokens goes through in overlapping windows.
 4. **Clean-up** (`TextCleanup.swift`): English casing from
    `DataTables/voice-casing.txt` and `english-words.txt`; OpenCC `s2tw` on the
-   dictionaries in `ModulePackages/OVOFHanConvert/OpenCC`; spaces between Han and
-   English or digits, by BearSpark's auto-spacing rule.
+   dictionaries in `ModulePackages/OVOFHanConvert/OpenCC`, with 臺 written 台;
+   `DataTables/voice-replacements.txt` for things said one way and meant
+   another (賴群主 → LINE 群組); spaces between Han and English or digits, by
+   BearSpark's auto-spacing rule, except inside a date or time (2026年12月22日,
+   3點15分).
+4b. **Numbers** (`ChineseNumbers.swift`, after the user's words): decimals and
+   versions (二點零 → 2.0), numbers with 十百千萬 (125), percentages (50%),
+   digit runs (0912345678, 2026年), a digit 2–9 before a measure (3 台, 5 分鐘),
+   一 only before a unit (1 樓, 1 公斤), clock times (3點半, 下午 2點).
+   Ordinals, weekdays, fractions, approximations (三四個) and idioms (三三兩兩,
+   千萬, 萬一) stay in Han.
 5. **The user's own words** (`PersonalLexicon.swift`): a stretch that reads like
    one of the user's words becomes that word, so a name comes out as they write
    it. Words come from `SmartMandarinUserData.db` (read-only, reread when it

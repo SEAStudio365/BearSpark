@@ -41,6 +41,7 @@ for f in STPhrases STCharacters TWVariantsPhrases TWVariants; do
   /bin/cp "${SOURCE_DIR}/ModulePackages/OVOFHanConvert/OpenCC/${f}.txt" "${DATA}/OpenCC/"
 done
 /bin/cp "${SOURCE_DIR}/ModulePackages/OVOFHanConvert/OpenCC/LICENSE" "${DATA}/OpenCC/"
-/bin/cp "${SOURCE_DIR}/DataTables/voice-casing.txt" "${SOURCE_DIR}/DataTables/english-words.txt" "${DATA}/"
+/bin/cp "${SOURCE_DIR}/DataTables/voice-casing.txt" "${SOURCE_DIR}/DataTables/voice-replacements.txt" \
+  "${SOURCE_DIR}/DataTables/english-words.txt" "${DATA}/"
 
 echo "${APP}"
