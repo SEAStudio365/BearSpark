@@ -12,6 +12,7 @@
 //   <ime id>.voice.ime  the input method listens: listening, recognizing, text, failed,
 //                       and the microphone level while recording
 import AppKit
+import AudioToolbox
 import AVFoundation
 import os
 import VoiceEngine
@@ -42,66 +43,89 @@ let modelsDirectory = FileManager.default.urls(for: .applicationSupportDirectory
     .appendingPathComponent("BearSpark/Voice/Models")
 
 final class Recorder {
-    private let engine = AVAudioEngine()
+    /// An input-only Audio Queue, made for each take and disposed of after it,
+    /// which hands over 16 kHz mono floats itself. AVAudioEngine, which also
+    /// opened the output, kept the device after a take (and the Mac awake),
+    /// and after an hour or so delivered nothing but zeros.
+    private var queue: AudioQueueRef?
+    private let callbacks = DispatchQueue(label: "BearSparkVoice.recorder")
     private let lock = NSLock()
     private var samples: [Float] = []
     private(set) var running = false
     /// Called on the main queue with each buffer's RMS while recording.
     var onLevel: ((Float) -> Void)?
     static let maxSeconds = 120.0
+    private static let bufferSeconds = 0.05
 
     func start() throws {
         lock.withLock { samples.removeAll(keepingCapacity: true) }
-        let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0,
-              let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: VoiceEngine.sampleRate,
-                                         channels: 1, interleaved: false),
-              let converter = AVAudioConverter(from: format, to: target)
-        else { throw NSError(domain: "BearSparkVoice", code: 1, userInfo: [NSLocalizedDescriptionKey: "沒有可用的麥克風"]) }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-            guard let self else { return }
-            let capacity = AVAudioFrameCount(Double(buffer.frameLength) * VoiceEngine.sampleRate / format.sampleRate) + 32
-            guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return }
-            var given = false
-            converter.convert(to: out, error: nil) { _, status in
-                if given { status.pointee = .noDataNow; return nil }
-                given = true
-                status.pointee = .haveData
-                return buffer
-            }
-            let chunk = UnsafeBufferPointer(start: out.floatChannelData![0], count: Int(out.frameLength))
-            if !chunk.isEmpty, let onLevel = self.onLevel {
-                var sum: Float = 0
-                for x in chunk { sum += x * x }
-                let rms = (sum / Float(chunk.count)).squareRoot()
-                DispatchQueue.main.async { onLevel(rms) }
-            }
-            self.lock.withLock {
-                if Double(self.samples.count) < Recorder.maxSeconds * VoiceEngine.sampleRate {
-                    self.samples.append(contentsOf: chunk)
-                }
+        var format = AudioStreamBasicDescription(
+            mSampleRate: VoiceEngine.sampleRate, mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kLinearPCMFormatFlagIsFloat | kLinearPCMFormatFlagIsPacked,
+            mBytesPerPacket: 4, mFramesPerPacket: 1, mBytesPerFrame: 4,
+            mChannelsPerFrame: 1, mBitsPerChannel: 32, mReserved: 0)
+        var made: AudioQueueRef?
+        var status = AudioQueueNewInputWithDispatchQueue(&made, &format, 0, callbacks) { [weak self] queue, buffer, _, _, _ in
+            self?.received(buffer)
+            AudioQueueEnqueueBuffer(queue, buffer, 0, nil)   // fails harmlessly once stopped
+        }
+        guard status == noErr, let made else { throw Recorder.error(status, "無法開啟麥克風") }
+        let bytes = UInt32(VoiceEngine.sampleRate * Recorder.bufferSeconds) * 4
+        for _ in 0..<4 {
+            var buffer: AudioQueueBufferRef?
+            if AudioQueueAllocateBuffer(made, bytes, &buffer) == noErr, let buffer {
+                AudioQueueEnqueueBuffer(made, buffer, 0, nil)
             }
         }
-        engine.prepare()
-        try engine.start()
+        status = AudioQueueStart(made, nil)
+        guard status == noErr else {
+            AudioQueueDispose(made, true)
+            throw Recorder.error(status, "無法開始錄音")
+        }
+        queue = made
         running = true
     }
 
-    /// Stops and returns what was heard.
+    private func received(_ buffer: AudioQueueBufferRef) {
+        let count = Int(buffer.pointee.mAudioDataByteSize) / 4
+        guard count > 0 else { return }
+        let chunk = UnsafeBufferPointer(start: buffer.pointee.mAudioData.assumingMemoryBound(to: Float.self), count: count)
+        if let onLevel {
+            var sum: Float = 0
+            for x in chunk { sum += x * x }
+            let rms = (sum / Float(count)).squareRoot()
+            DispatchQueue.main.async { onLevel(rms) }
+        }
+        lock.withLock {
+            if Double(samples.count) < Recorder.maxSeconds * VoiceEngine.sampleRate {
+                samples.append(contentsOf: chunk)
+            }
+        }
+    }
+
+    /// Stops and returns what was heard; the device is let go of at once.
     func stop() -> [Float] {
-        guard running else { return [] }
-        engine.stop()
-        engine.inputNode.removeTap(onBus: 0)
+        guard running, let queue else { return [] }
+        AudioQueueStop(queue, true)
+        AudioQueueDispose(queue, true)
+        self.queue = nil
         running = false
         return lock.withLock { samples }
     }
 
+    private static func error(_ status: OSStatus, _ message: String) -> NSError {
+        NSError(domain: NSOSStatusErrorDomain, code: Int(status),
+                userInfo: [NSLocalizedDescriptionKey: "\(message)（\(status)）"])
+    }
+
     /// True when the loudest 100 ms is still too quiet to be speech, as when
     /// the key was held for a Command-click.
-    static func isSilent(_ s: [Float]) -> Bool {
+    static func isSilent(_ s: [Float]) -> Bool { loudest(s) < 0.005 }
+
+    /// The RMS of the loudest 100 ms; 0 for under 0.3 s.
+    static func loudest(_ s: [Float]) -> Float {
         let window = Int(VoiceEngine.sampleRate / 10)
-        guard s.count >= 3 * window else { return true }   // under 0.3 s
+        guard s.count >= 3 * window else { return 0 }   // under 0.3 s
         var loudest: Float = 0
         var i = 0
         while i + window <= s.count {
@@ -110,7 +134,7 @@ final class Recorder {
             loudest = max(loudest, (sum / Float(window)).squareRoot())
             i += window / 2
         }
-        return loudest < 0.005
+        return loudest
     }
 }
 
@@ -214,6 +238,17 @@ final class Helper: NSObject, NSApplicationDelegate {
         case .stop:
             let samples = recorder.stop()
             if Recorder.isSilent(samples) {
+                log(String(format: "nothing said: %.2fs recorded, loudest %.4f", Double(samples.count) / VoiceEngine.sampleRate,
+                           Recorder.loudest(samples)))
+                // A microphone is never exactly silent: zeros throughout mean
+                // the audio system has stopped feeding this process. Start
+                // afresh; the input method launches the helper again.
+                if samples.count > Int(VoiceEngine.sampleRate) / 2, !samples.contains(where: { $0 != 0 }) {
+                    log("the microphone gave only zeros; quitting to start afresh")
+                    send(.failed, "收音異常，已重新啟動語音輸入，請再說一次")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { NSApp.terminate(nil) }
+                    return
+                }
                 send(.text, "")
                 return
             }
