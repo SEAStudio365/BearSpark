@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Under Hardened Runtime (release builds), the microphone is refused
+	     unless the binary carries this entitlement. The voice helper records;
+	     BearSpark.app carries it too, as macOS attributes the helper's
+	     microphone use to the outer bundle. Dev builds have no Hardened
+	     Runtime, so they record without it. -->
+	<key>com.apple.security.device.audio-input</key>
+	<true/>
+</dict>
+</plist>

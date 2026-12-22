@@ -383,6 +383,12 @@ run "${ROOT_DIR}/Scripts/bundle-lexicon-v2.sh" "${lexicon_v2_args[@]}"
   echo "${LEXICON_V2_TAG}" >"${OUTPUT_DIR}/lexicon-version.txt"
 )
 
+# Voice input's helper is a Swift package, not an Xcode target, so the Xcode
+# build leaves it out; it needs macOS 15 to run but builds anywhere this
+# toolchain does (the input method hides voice input on older systems).
+run /bin/mkdir -p "${BUILT_APP}/Contents/SharedSupport"
+run "${ROOT_DIR}/Scripts/build-voice-helper.sh" "${BUILT_APP}/Contents/SharedSupport"
+
 run /usr/bin/find "${BUILT_RESOURCES}" -name ".gitignore" -delete
 run /usr/bin/find "${BUILT_APP}" -name "._*" -delete
 run /usr/bin/find "${BUILT_APP}" -name ".DS_Store" -delete
@@ -427,14 +433,24 @@ if [[ -d "${PHRASE_EDITOR_APP}" ]]; then
   sign_app_bundle "${PHRASE_EDITOR_APP}" "${phrase_editor_extra_args[@]}"
 fi
 
+# The voice helper records: under Hardened Runtime it needs the audio-input
+# entitlement, and so does BearSpark.app, which macOS holds responsible for it.
+VOICE_APP="${BUILT_APP}/Contents/SharedSupport/BearSparkVoice.app"
+VOICE_ENTITLEMENTS="${ROOT_DIR}/ChiaKey-Source/Frameworks/BearSparkVoice/Helper/Release.entitlements"
+if [[ -d "${VOICE_APP}" ]]; then
+  sign_app_bundle "${VOICE_APP}" --identifier "com.seastudio.inputmethod.BearSpark.Voice" \
+    --entitlements "${VOICE_ENTITLEMENTS}"
+fi
+
 if [[ "${APP_SIGN_IDENTITY}" != "-" ]]; then
   while IFS= read -r nested_app; do
     [[ "${nested_app}" == "${PHRASE_EDITOR_APP}" ]] && continue
+    [[ "${nested_app}" == "${VOICE_APP}" ]] && continue
     sign_app_bundle "${nested_app}"
   done < <(/usr/bin/find "${BUILT_APP}/Contents" -type d -name "*.app" -print | /usr/bin/sort -r)
 fi
 
-sign_app_bundle "${BUILT_APP}"
+sign_app_bundle "${BUILT_APP}" --entitlements "${VOICE_ENTITLEMENTS}"
 
 run /usr/bin/xattr -cr "${BUILT_APP}"
 run /usr/bin/codesign --verify --deep --strict "${BUILT_APP}"
