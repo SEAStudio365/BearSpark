@@ -20,7 +20,7 @@
        per-user home install needs no root.
        No onConclusion: every running app caches the input source list per
        process, so a first install is only complete everywhere after a logout,
-       but an update is not -- postinstall quits the old input method and its
+       but an update is not: postinstall quits the old input method and its
        voice helper, and the next switch to BearSpark starts the new one. A
        forced "Log Out" button made every update cost a logout; the conclusion
        pane asks for one on a first install instead. postinstall passes the
