@@ -66,13 +66,16 @@ was, and its family flag whether it is down.
    `DataTables/voice-casing.txt` and `english-words.txt`; OpenCC `s2tw` on the
    dictionaries in `ModulePackages/OVOFHanConvert/OpenCC`, with 臺 written 台;
    `DataTables/voice-replacements.txt` for things said one way and meant
-   another (賴群主 → LINE 群組); spaces between Han and English or digits, by
+   another or written wrong (賴群主 and live 群組 → LINE 群組, 打印 → 列印;
+   English there matches in any case, as a whole word, with or without a
+   space next to Han; `Scripts/test-voice-cleanup.sh`); spaces between Han and English or digits, by
    BearSpark's auto-spacing rule, except inside a date or time (2026年12月22日,
    3點15分).
 4b. **Numbers** (`ChineseNumbers.swift`, after the user's words): decimals and
    versions (二點零 → 2.0), numbers with 十百千萬 (125), percentages (50%),
    digit runs (0912345678, 2026年), a digit 2–9 before a measure (3 台, 5 分鐘),
-   一 only before a unit (1 樓, 1 公斤), clock times (3點半, 下午 2點).
+   一 only before a unit (1 樓, 1 公斤), clock times (3點半, 下午 2點), a
+   number joined to one letter (三D → 3D, 四K → 4K).
    Ordinals, weekdays, fractions, approximations (三四個) and idioms (三三兩兩,
    千萬, 萬一) stay in Han.
 5. **The user's own words** (`PersonalLexicon.swift`): a stretch that reads like

@@ -1,10 +1,14 @@
 # How voice input fixes things the recognizer writes wrong. In Taiwan LINE is
-# often said 賴, and with a southern accent 群組 comes out as 群主.
+# often said 賴, its n so light that the recognizer hears live; with a
+# southern accent 群組 comes out as 群主. Trained mostly on mainland speech, it
+# writes 列印, a word it rarely saw, as the 打印 it knows, or by its sounds.
 #
 # One "heard<TAB>meant" per line, in Traditional Chinese with English as
 # voice-casing.txt spells it; # starts a comment. Applied in order, before the
 # user's own words, numbers and spacing (spaces between Han and English are
-# added afterwards, so leave them out).
+# added afterwards, so leave them out). English matches in any case, as a
+# whole word, with or without a space next to Chinese: live群組 also matches
+# Live 群組, never olive群組.
 #
 # A bare 賴 is never changed: it is a surname, and part of 依賴, 賴床, 不賴.
 
@@ -23,3 +27,23 @@ LINE群主	LINE群組
 加她賴	加她LINE
 加你賴	加你LINE
 加妳賴	加妳LINE
+
+# live alone is a word (看live直播); only next to what LINE has is it LINE
+live群主	LINE群組
+live群組	LINE群組
+live帳號	LINE帳號
+live ID	LINE ID
+live訊息	LINE訊息
+live通話	LINE通話
+live貼圖	LINE貼圖
+live社群	LINE社群
+live官方帳號	LINE官方帳號
+加我live	加我LINE
+加他live	加他LINE
+加她live	加她LINE
+加你live	加你LINE
+加妳live	加妳LINE
+
+打印	列印
+獵印	列印
+烈印	列印

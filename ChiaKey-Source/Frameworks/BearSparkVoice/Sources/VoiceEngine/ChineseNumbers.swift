@@ -12,6 +12,7 @@ import Foundation
 ///   shorter ones before 年 or 折, or with a zero (二零二六年 → 2026年, 七五折 → 75折)
 /// - a single digit before a measure word: 三台 → 3台, 五分鐘 → 5分鐘
 /// - clock times: 三點半 → 3點半, 下午兩點 → 下午2點, 三點十五分 → 3點15分
+/// - a number joined to a single letter: 三D → 3D, 四K → 4K, 五G → 5G
 ///
 /// Left as written: 一 before an everyday measure (一個, 一次, 一天), ordinals
 /// (第一, 第三名), weekdays (星期三), fractions (三分之一), approximations
@@ -72,6 +73,16 @@ enum ChineseNumbers {
             guard isNumeral(chars[i]) else { out.append(chars[i]); i += 1; continue }
             let (run, end) = numeralRun(chars, from: i)
             let before = String(chars[..<i])
+            // 三D, 四K: a number and one letter are a single word, written
+            // together; the recognizer puts a space between them
+            var letter = end
+            while letter < chars.count, chars[letter] == " " { letter += 1 }
+            if isLone(chars, letter), before.last != "第", !run.contains("點"),
+               let n = run.contains(where: { smallUnits[$0] != nil || bigUnits[$0] != nil })
+                   ? integer(run).map(String.init)
+                   : String(run.map { Character(String(digits[$0]!)) }) {
+                out += n; i = letter; continue
+            }
             let after = String(chars[end...])
             if let written = write(run, before: before, after: after) {
                 out += written
@@ -81,6 +92,12 @@ enum ChineseNumbers {
             i = end
         }
         return out
+    }
+
+    /// An ASCII letter at k with no letter after it: the D of 3D, not the i of iPhone.
+    static func isLone(_ chars: [Character], _ k: Int) -> Bool {
+        func letter(_ c: Character) -> Bool { c.isASCII && c.isLetter }
+        return k < chars.count && letter(chars[k]) && (k + 1 == chars.count || !letter(chars[k + 1]))
     }
 
     /// Numerals from k on, taking 點 only between two numerals.

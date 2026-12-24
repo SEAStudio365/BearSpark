@@ -8,7 +8,7 @@ final class TextCleanup {
     private let converter: S2TWConverter
     private let casing: [String: String]
     private let englishWords: [String: String]
-    private let replacements: [(String, String)]
+    private let replacements: [Replacement]
     let personal: PersonalLexicon?
 
     init(openCC: URL, casing casingURL: URL, englishWords englishURL: URL, personal: PersonalLexicon? = nil) throws {
@@ -38,7 +38,7 @@ final class TextCleanup {
     func clean(_ punctuated: String) -> (text: String, personalWords: Int) {
         // s2tw writes 台 as 臺 (三臺, 臺灣); Taiwan writes 台 day to day
         var text = converter.convert(restoreCasing(punctuated)).replacingOccurrences(of: "臺", with: "台")
-        for (said, meant) in replacements { text = text.replacingOccurrences(of: said, with: meant) }
+        for r in replacements { text = r.apply(text) }
         var replaced = 0
         if let personal {
             personal.refreshIfNeeded()
@@ -52,12 +52,44 @@ final class TextCleanup {
     /// voice-replacements.txt, beside voice-casing.txt: how things are said
     /// that the recognizer writes as something else (賴群主 for LINE 群組).
     /// Optional; one "heard<TAB>meant" per line, applied in order.
-    static func replacements(beside casing: URL) -> [(String, String)] {
+    static func replacements(beside casing: URL) -> [Replacement] {
         let url = casing.deletingLastPathComponent().appendingPathComponent("voice-replacements.txt")
         guard let lines = try? lines(url) else { return [] }
         return lines.compactMap { line in
             let parts = line.split(separator: "\t", maxSplits: 1).map(String.init)
-            return parts.count == 2 ? (parts[0], parts[1]) : nil
+            return parts.count == 2 ? Replacement(said: parts[0], meant: parts[1]) : nil
+        }
+    }
+
+    /// One line of voice-replacements.txt. English in it matches in any case
+    /// (live, Live, LIVE), as a whole word (not the live of olive), and with
+    /// or without a space where it meets Chinese, which the recognizer
+    /// sometimes writes and sometimes not.
+    struct Replacement {
+        let said: String
+        let meant: String
+        private let pattern: NSRegularExpression?
+
+        init(said: String, meant: String) {
+            self.said = said
+            self.meant = meant
+            func latin(_ c: Character) -> Bool { c.isASCII && (c.isLetter || c.isNumber) }
+            let chars = Array(said)
+            guard chars.contains(where: latin) else { pattern = nil; return }
+            var p = latin(chars[0]) ? "(?<![A-Za-z0-9])" : ""
+            for (k, c) in chars.enumerated() {
+                if k > 0, latin(chars[k - 1]) != latin(c), c != " ", chars[k - 1] != " " { p += " ?" }
+                p += c == " " ? " ?" : NSRegularExpression.escapedPattern(for: String(c))
+            }
+            if latin(chars[chars.count - 1]) { p += "(?![A-Za-z0-9])" }
+            pattern = try? NSRegularExpression(pattern: p, options: [.caseInsensitive])
+        }
+
+        func apply(_ text: String) -> String {
+            guard let pattern else { return text.replacingOccurrences(of: said, with: meant) }
+            return pattern.stringByReplacingMatches(
+                in: text, range: NSRange(text.startIndex..., in: text),
+                withTemplate: NSRegularExpression.escapedTemplate(for: meant))
         }
     }
 
