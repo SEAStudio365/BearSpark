@@ -20,8 +20,8 @@ CLI="$(/usr/bin/swift build --package-path "$PACKAGE_DIR" -c release --show-bin-
 # recognizer output <TAB> what voice input should write
 CASES=$(cat <<'EOF'
 我买了一台三 D猎印机	我買了一台 3D 列印機。
-三d打印机	3D 列印機。
-请帮我打印这份文件	請幫我列印這份文件。
+三d打印机	3D 打印機。
+请帮我打印这份文件	請幫我打印這份文件。
 把资料传到live群组	把資料傳到 LINE 群組。
 传到 Live 群组	傳到 LINE 群組。
 LIVE群主有人吗	LINE 群組有人嗎？

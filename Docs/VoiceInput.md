@@ -66,7 +66,7 @@ was, and its family flag whether it is down.
    `DataTables/voice-casing.txt` and `english-words.txt`; OpenCC `s2tw` on the
    dictionaries in `ModulePackages/OVOFHanConvert/OpenCC`, with 臺 written 台;
    `DataTables/voice-replacements.txt` for things said one way and meant
-   another or written wrong (賴群主 and live 群組 → LINE 群組, 打印 → 列印;
+   another or written wrong (賴群主 and live 群組 → LINE 群組, 獵印 → 列印, while 打印 stays;
    English there matches in any case, as a whole word, with or without a
    space next to Han; `Scripts/test-voice-cleanup.sh`); spaces between Han and English or digits, by
    BearSpark's auto-spacing rule, except inside a date or time (2026年12月22日,

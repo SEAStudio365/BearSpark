@@ -1,7 +1,8 @@
 # How voice input fixes things the recognizer writes wrong. In Taiwan LINE is
 # often said 賴, its n so light that the recognizer hears live; with a
 # southern accent 群組 comes out as 群主. Trained mostly on mainland speech, it
-# writes 列印, a word it rarely saw, as the 打印 it knows, or by its sounds.
+# writes 列印, a word it rarely saw, by its sounds (獵印, 烈印). 打印 is left
+# alone: it is a word, and someone may say it.
 #
 # One "heard<TAB>meant" per line, in Traditional Chinese with English as
 # voice-casing.txt spells it; # starts a comment. Applied in order, before the
@@ -44,6 +45,5 @@ live官方帳號	LINE官方帳號
 加你live	加你LINE
 加妳live	加妳LINE
 
-打印	列印
 獵印	列印
 烈印	列印
