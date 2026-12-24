@@ -217,7 +217,7 @@ static BOOL ChiaKeyWaitForInputSourceEnabled(NSString *inputSourceID,
 //   already-enabled | newly-enabled | enable-requested | enable-timeout
 //
 // waitForApproval blocks on the system consent dialog, which only the GUI
-// installer wants: it holds its "Log Out" button back until the input source
+// installer wants: it holds its conclusion pane back until the input source
 // is really enabled. The CLI and updater paths must not wait -- nobody is
 // looking at that dialog, and the updater would sit there for the timeout.
 static int ChiaKeyRegisterInputMethod(BOOL waitForApproval) {

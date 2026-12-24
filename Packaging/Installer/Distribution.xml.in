@@ -18,20 +18,21 @@
   </choice>
   <!-- No auth attribute: authorization follows the install domain, so the
        per-user home install needs no root.
-       RequireLogout turns the conclusion pane's button into "Log Out", and an
-       update needs it as much as a first install: PackageKit replaces the
-       bundle by removing it, and the input menu drops BearSpark when it goes:
-       the menu follows the list on AppleInputSourcesInUIOrderPasteboard, which
-       imklaunchagent rewrites mid-swap without us. It does not come back without a logout or a remove and re-add in
-       Keyboard settings, though TIS keeps calling the mode enabled; tried on
-       2026-12-24, neither re-registering, nor disabling and re-enabling the
-       parent and mode, nor restarting TextInputMenuAgent, nor lsregister
-       brought it back. postinstall passes the
-       install subcommand with its wait-for-approval flag, which blocks until
-       the user has answered macOS's consent dialog, capped at half a minute:
-       an approval lands in seconds, so past that nobody is answering, and the
-       conclusion pane covers adding the input source by hand.
+       No onConclusion: only a first install needs a logout, since every
+       running app caches the input source list, and the conclusion pane asks
+       for it. An update does not: postinstall quits the old input method and
+       its voice helper, and the next switch starts the new one.
+       On the morning of 2026-12-24 updates did drop BearSpark from the input
+       menu while TIS still called it enabled: it was missing from the list on
+       AppleInputSourcesInUIOrderPasteboard, which the menu follows. The cause
+       was never found. After a fresh login the same day five updates in a row
+       kept it, two of them with BearSpark running, so the panes only say what
+       to do if it goes missing: log out and back in.
+       postinstall passes the install subcommand with its wait-for-approval
+       flag, which blocks until the user has allowed the input source, capped
+       at half a minute. macOS 27 opens Keyboard settings for that instead of
+       showing a dialog; the conclusion pane covers adding it by hand.
        /usr/sbin/installer sets COMMAND_LINE_INSTALL, so the CLI and updater
-       paths skip the wait and the forced logout. -->
-  <pkg-ref id="__COMPONENT_IDENTIFIER__" version="__VERSION__" onConclusion="RequireLogout">__CLEAN_COMPONENT_PKG_NAME__</pkg-ref>
+       paths skip the wait. -->
+  <pkg-ref id="__COMPONENT_IDENTIFIER__" version="__VERSION__">__CLEAN_COMPONENT_PKG_NAME__</pkg-ref>
 </installer-gui-script>
