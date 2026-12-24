@@ -153,6 +153,13 @@ create_product_resources() {
       if [[ ! -f "${lproj_dir}/License.txt" ]]; then
         run /bin/cp "${LICENSE_FILE}" "${lproj_dir}/License.txt"
       fi
+      # The title, welcome and conclusion name the version being installed.
+      # The title is looked up in the .strings by its text in the Distribution,
+      # version included, so both sides are substituted.
+      for text_file in Distribution.strings Localizable.strings Welcome.html Conclusion.txt; do
+        [[ -f "${lproj_dir}/${text_file}" ]] || continue
+        run /usr/bin/sed -i '' -e "s#__VERSION__#${VERSION}#g" "${lproj_dir}/${text_file}"
+      done
     fi
   done
 }

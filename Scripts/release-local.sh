@@ -7,7 +7,8 @@
 # an App Store Connect API key: it notarizes through a notarytool keychain
 # profile made with an Apple ID and an app-specific password.
 #
-# 1. bumps CFBundleVersion and ChiaKeyReleaseTag in both Info.plists
+# 1. bumps CFBundleVersion, CFBundleShortVersionString and ChiaKeyReleaseTag in
+#    both Info.plists
 # 2. builds the package with Scripts/build-release-package.sh, signed with the
 #    Developer ID Application and Installer certificates and notarized
 # 3. applies the updater's gate: Developer ID Installer signature + notarized
@@ -75,6 +76,7 @@ trap restore_plists EXIT
 
 for plist in "${PLISTS[@]}"; do
   /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${VERSION}" "${plist}"
+  /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "${plist}"
   # CFBundleVersion must stay numeric; the full tag rides in its own key,
   # which installedApplicationVersion in ChiaKeyUpdateService.m prefers.
   /usr/libexec/PlistBuddy -c "Delete :ChiaKeyReleaseTag" "${plist}" 2>/dev/null || true
