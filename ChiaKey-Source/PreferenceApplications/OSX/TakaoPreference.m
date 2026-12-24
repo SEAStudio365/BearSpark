@@ -188,8 +188,9 @@ static NSMutableArray *TakaoSliderValueLabels = nil;
        ])
     [self _relayoutNibPane:pane];
 
-  // Voice input needs macOS 15; below it the pane is never made.
-  if (@available(macOS 15.0, *)) {
+  // Voice input needs macOS 15 and Apple silicon; elsewhere the pane is never
+  // made.
+  if (TakaoVoiceSupported()) {
     _takaoVoiceController = [[TakaoVoice alloc]
         initWithSettingRows:[_takaoGlobalController voiceSettingRows]];
     _voiceView = [[_takaoVoiceController view] retain];

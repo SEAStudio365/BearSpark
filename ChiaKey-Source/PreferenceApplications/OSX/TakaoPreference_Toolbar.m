@@ -8,6 +8,7 @@ file for terms.
 //  TakaoPreference
 //
 #import "TakaoPreference.h"
+#import "TakaoVoice.h"
 
 @implementation TakaoPreference (Toolbar)
 
@@ -18,7 +19,7 @@ file for terms.
   // -_inputMethodsViewShowing:.
   [array addObject:InputMethodsToolbarItemIdentifier];
   [array addObject:PhraseToolbarItemIdentifier];
-  if (@available(macOS 15.0, *)) [array addObject:VoiceToolbarItemIdentifier];
+  if (TakaoVoiceSupported()) [array addObject:VoiceToolbarItemIdentifier];
   [array addObject:UpdateToolbarItemIdentifier];
 
   return array;

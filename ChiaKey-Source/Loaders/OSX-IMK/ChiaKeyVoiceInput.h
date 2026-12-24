@@ -25,6 +25,7 @@
 
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
+#include <sys/sysctl.h>
 
 #import "ChiaKeyDevLog.h"
 #import "CVNotifyController.h"
@@ -106,8 +107,15 @@ static BOOL ChiaKeyVoiceTriggerNamed(NSString *name,
   return NO;
 }
 
-// The models need macOS 15; below that the feature does not exist.
+// The models need macOS 15 and Apple silicon; elsewhere the feature does not
+// exist. Mirrors TakaoVoiceSupported() in Preferences.
 static BOOL ChiaKeyVoiceSupported(void) {
+  // Apple silicon only: the helper is built for arm64, and the recognizer is
+  // made for the Neural Engine. hw.optional.arm64 also answers under Rosetta.
+  int arm64 = 0;
+  size_t size = sizeof(arm64);
+  if (sysctlbyname("hw.optional.arm64", &arm64, &size, NULL, 0) != 0 || !arm64)
+    return NO;
   if (@available(macOS 15.0, *)) return YES;
   return NO;
 }

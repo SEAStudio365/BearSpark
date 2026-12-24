@@ -3,6 +3,20 @@
 // voice helper (BearSparkVoiceHelper/UsageStats.swift) keeps.
 
 #import <Cocoa/Cocoa.h>
+#include <sys/sysctl.h>
+
+// macOS 15 and Apple silicon; elsewhere there is no Voice pane. Mirrors
+// ChiaKeyVoiceSupported() in the input method.
+static inline BOOL TakaoVoiceSupported(void) {
+  // Apple silicon only: the helper is built for arm64, and the recognizer is
+  // made for the Neural Engine. hw.optional.arm64 also answers under Rosetta.
+  int arm64 = 0;
+  size_t size = sizeof(arm64);
+  if (sysctlbyname("hw.optional.arm64", &arm64, &size, NULL, 0) != 0 || !arm64)
+    return NO;
+  if (@available(macOS 15.0, *)) return YES;
+  return NO;
+}
 
 @interface TakaoVoice : NSObject <NSURLSessionDownloadDelegate> {
   NSView *_view;

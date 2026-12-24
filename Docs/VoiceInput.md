@@ -3,7 +3,9 @@
 Hold a chosen modifier key, speak, release: the text appears where the caret is.
 Recognition runs on the Mac, with FireRedASR2-AED for speech and FireRedPunc for
 punctuation, both on Core ML. Needs macOS 15 (Core ML state and multifunction
-models); on older systems the feature is hidden.
+models) and Apple silicon (the helper is built for arm64 only, and the encoder
+is made for the Neural Engine); elsewhere the feature is hidden
+(`ChiaKeyVoiceSupported()`, `TakaoVoiceSupported()`).
 
 ## Pieces
 
