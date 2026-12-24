@@ -602,11 +602,14 @@ class ManjusriComposer {
   // syllable was typed with, for English that read as Bopomofo (ai as 摸).
   // rare, when given, adds the rare characters read like the block on its own
   // after every word (ㄗㄞ: 栽 災 哉 … then 𢦏).
+  // symbols, when given, adds the marks related to a punctuation key's own
+  // (。: … 》 > and so on), looked up by the key, then by its marks.
   vector<string> collectCandidates(size_t cursor,
                                    bool candidateCursorAtEndOfTargetBlock,
                                    const CandidateTable* emoji = 0,
                                    const BopomofoKeyboardLayout* keyLayout = 0,
-                                   const CandidateTable* rare = 0) {
+                                   const CandidateTable* rare = 0,
+                                   const CandidateTable* symbols = 0) {
     static const size_t kEmojiSourceCandidates = 5;
     static const size_t kMaxEmojiCandidates = 10;
     vector<string> results;
@@ -668,6 +671,30 @@ class ManjusriComposer {
           m_latestCandidateSkipsLearning.push_back(true);
         }
         break;
+      }
+    }
+
+    // Neither is a symbol: 。 stays what the key types next time.
+    if (symbols && !annotated.empty()) {
+      static const string prefix = "_punctuation_";
+      NodeSet::const_iterator node = annotated.front().node;
+      const string query = (*node).queryString();
+      vector<string> found;
+      if (query.compare(0, prefix.size(), prefix) == 0 &&
+          query != "_punctuation_list") {
+        symbols->find(query.substr(query.size() - 1), found);
+        for (AnnotatedCandidateVector::iterator iter = annotated.begin();
+             found.empty() && iter != annotated.end(); ++iter)
+          if ((*iter).node == node) symbols->find((*iter).text, found);
+      }
+      for (vector<string>::const_iterator c = found.begin(); c != found.end();
+           ++c) {
+        if (find(results.begin(), results.end(), *c) != results.end()) continue;
+        results.push_back(*c);
+        m_latestCandidate.push_back(
+            Candidate(pair<string, size_t>(*c, 0), node));
+        m_latestCandidateContextPicks.push_back(false);
+        m_latestCandidateSkipsLearning.push_back(true);
       }
     }
 
@@ -1287,6 +1314,14 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
                                  OVCandidateService* candidateService,
                                  OVLoaderService* loaderService);
   void pairClosingBracket(size_t block);
+
+  // The candidates at cursor, with everything the options add.
+  vector<string> collectCandidatesAt(size_t cursor, bool withSymbols = true);
+  // The symbol menu: a punctuation key just typed shows what else it can be,
+  // without taking the keyboard. Down opens it as the candidate window, Tab
+  // steps through it, a click picks, and any other key carries on typing.
+  void showSymbolMenu(OVCandidateService* candidateService,
+                      OVLoaderService* loaderService);
   void trackCommittedText(OVTextBuffer* composingText);
 
   OVIMSmartMandarin* m_module;
@@ -1308,6 +1343,9 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   string m_completionDismissedText;
   // a lone ` waiting for the key it turns into full-width punctuation
   bool m_backtickPending = false;
+
+  // the panel on screen is the symbol menu
+  bool m_symbolMenu = false;
 
   // Parts each composed candidate replaces, for the composed candidates that
   // lead the open candidate list; see handleKey's candidate window.
@@ -1410,6 +1448,7 @@ class OVIMSmartMandarin : public OVInputMethod {
   bool m_cfgCandidateCursorAtEndOfTargetBlock;
   bool m_cfgShiftKeyAlwaysCommitUppercaseCharacters;
   bool m_cfgBacktickPunctuationPrefix = false;
+  bool m_cfgShowSymbolMenu = true;
   bool m_cfgLearningPaused = false;
 #if CHIAKEY_TYPING_LOGS
   bool m_cfgTypingRepairLog = false;

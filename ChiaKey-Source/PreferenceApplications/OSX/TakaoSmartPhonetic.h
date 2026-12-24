@@ -45,6 +45,7 @@ file for terms.
   // From ChiaKey 2.0, made in code here (2.0 has them in its nibs).
   NSButton *_smartLearningCheckBox;
   NSButton *_backtickPunctuationPrefixCheckBox;
+  NSButton *_symbolMenuCheckBox;
   NSButton *_associatedPhraseSpaceCheckBox;  // in the associated phrase plist
 }
 // Whether Tab shows the Bopomofo before the candidates; the form puts it
@@ -64,6 +65,7 @@ file for terms.
 - (NSButton *)smartLearningCheckBox;
 // On, ` then a punctuation key types its full-width form.
 - (NSButton *)backtickPunctuationPrefixCheckBox;
+- (NSButton *)symbolMenuCheckBox;
 // On, Space types a space while associated phrases are shown.
 - (NSButton *)associatedPhraseSpaceCheckBox;
 // The rare characters' font row, which the form builds under their switch:

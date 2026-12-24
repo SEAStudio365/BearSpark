@@ -69,6 +69,9 @@ struct EngineConfig {
   bool shiftKeyAlwaysCommitUppercaseCharacters = false;
   // ` then a punctuation key types its full-width form, as in MS New Phonetic
   bool backtickPunctuationPrefix = false;
+  // BearSpark (Mac, on there): a punctuation key shows the marks it can be
+  // in a menu that leaves the keyboard to typing.
+  bool showSymbolMenu = false;
   // picks stop teaching Smart Mandarin; what it already learned still applies
   bool learningPaused = false;
   bool mixedAlphanumericalEnabled = false;

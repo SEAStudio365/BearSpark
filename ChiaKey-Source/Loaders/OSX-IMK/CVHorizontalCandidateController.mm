@@ -27,6 +27,14 @@ static BOOL CVIsCompletionPanel(PVOneDimensionalCandidatePanel *panel) {
          panel->selectionKeyAtIndex(0).keyCode() == OVKeyCode::Tab;
 }
 
+// The symbol menu has no candidate keys either; it stays a single row and
+// only a click picks from it, with the key the panel itself names.
+static BOOL CVIsSymbolMenu(PVOneDimensionalCandidatePanel *panel) {
+  return panel->isInControl() && panel->candidateList()->size() &&
+         panel->candidateKeyAtIndex(0).receivedString().empty() &&
+         !CVIsCompletionPanel(panel);
+}
+
 @implementation CVHorizontalCandidateController
 
 - (void)dealloc {
@@ -256,6 +264,14 @@ static BOOL CVIsCompletionPanel(PVOneDimensionalCandidatePanel *panel) {
     [OpenVanillaController handleCandidateWindowKey:OVKeyCode::Tab modifiers:0];
     return;
   }
+  if (!_expanded && CVIsSymbolMenu(_panel)) {
+    _panel->setHighlightIndex((size_t)selectedItem);
+    _sending = YES;
+    [OpenVanillaController
+        handleCandidateWindowKey:(UniChar)_panel->selectionKeyAtIndex(0).keyCode()
+                       modifiers:0];
+    return;
+  }
   BOOL associating = CVIsAssociationPanel(_panel);
   if (_expanded && associating) {
     // One candidate per page: the first selection key picks the current one.
@@ -312,6 +328,7 @@ static BOOL CVIsCompletionPanel(PVOneDimensionalCandidatePanel *panel) {
   return _expanded;
 }
 - (BOOL)canExpandPanel:(PVOneDimensionalCandidatePanel *)panel {
+  if (CVIsSymbolMenu(panel)) return NO;
   return panel->candidateList()->size() - panel->accessoryCount() >
          panel->candidatesPerPage();
 }

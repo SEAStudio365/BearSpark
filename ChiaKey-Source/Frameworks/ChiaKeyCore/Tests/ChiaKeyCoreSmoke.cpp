@@ -1503,6 +1503,145 @@ int RunUserPhrasesFirstSmoke(const std::string& repoRoot,
   return 0;
 }
 
+int RunSymbolMenuSmoke(const std::string& repoRoot,
+                       const std::string& writableDir,
+                       const std::string& lexiconDatabasePath) {
+  ChiaKey::EnginePaths paths;
+  paths.loadedPath = paths.resourcePath = repoRoot + "/ChiaKey-Source";
+  paths.writablePath = writableDir;
+  paths.lexiconDatabasePath = lexiconDatabasePath;
+  for (int mode = 0; mode < 3; ++mode) {
+    ChiaKey::EngineConfig config;
+    config.showSymbolMenu = true;
+    config.showCandidateListWithSpace = true;
+    config.mixedAlphanumericalEnabled = mode == 1;
+    config.showEmojiCandidates = mode == 1;
+    config.horizontalCandidatePanel = mode == 1;
+    config.candidateCursorAtEndOfTargetBlock = mode == 2;
+    const std::string in = " (mode " + std::to_string(mode) + ")";
+    std::string error;
+    auto engine = ChiaKey::Engine::Create(paths, config, &error);
+    if (!engine) return Fail("symbol menu engine: " + error);
+    const auto press = [&](int code) {
+      ChiaKey::KeyEvent key;
+      key.keyCode = code;
+      return engine->handleKey(key);
+    };
+    const auto start = [&]() {
+      engine->reset();
+      engine->acknowledgeCommit();
+      TypeShifted(engine.get(), '>');
+    };
+    const auto text = [&]() { return engine->snapshot().composingText; };
+    const auto menu = [&]() {
+      const auto state = engine->snapshot().candidateState;
+      return state.visible && state.selectionKeys.size() &&
+             state.selectionKeys[0].empty();
+    };
+    const auto indexOf = [&](const std::string& symbol) {
+      const auto list = engine->snapshot().candidateState.candidates;
+      return std::size_t(std::find(list.begin(), list.end(), symbol) -
+                         list.begin());
+    };
+    const auto offered = [&](const std::string& symbol) {
+      return indexOf(symbol) < engine->snapshot().candidateState.candidates.size();
+    };
+
+    start();
+    if (text() != "。" || !menu() || !offered(">") || !offered("》") ||
+        !offered("…") ||
+        engine->snapshot().candidateState.highlightedCandidateIndex != 0)
+      return Fail("> should show 。 with its menu, got " + text() + in);
+    if (!TypeKeys(engine.get(), "su3") || text() != "。你" ||
+        engine->snapshot().candidateState.visible)
+      return Fail("typing on should keep 。, got " + text() + in);
+
+    // digits are Bopomofo, and a shifted digit is the next mark
+    start();
+    if (!TypeKeys(engine.get(), "1") || engine->snapshot().readingText != "ㄅ")
+      return Fail("1 after a mark should be ㄅ" + in);
+    engine->reset();
+    TypeShifted(engine.get(), '!');
+    TypeShifted(engine.get(), '!');
+    TypeShifted(engine.get(), '(');
+    if (text() != "！！（") return Fail("expected ！！（, got " + text() + in);
+
+    start();
+    press(0x10001);  // Shift let go
+    if (text() != "。" || !menu()) return Fail("Shift release closed it" + in);
+    if (!TypeReturn(engine.get()) || engine->snapshot().committedText != "。")
+      return Fail("Return should commit 。" + in);
+
+    start();
+    if (!press(27) || text() != "。" || engine->snapshot().candidateState.visible)
+      return Fail("Esc should only close the menu, got " + text() + in);
+
+    start();
+    press(8);
+    if (!text().empty() || engine->snapshot().candidateState.visible)
+      return Fail("Backspace should delete the mark" + in);
+
+    // a click, and nothing learned from it
+    start();
+    if (!engine->selectCandidate(indexOf(">")) || text() != ">" ||
+        engine->snapshot().candidateState.visible)
+      return Fail("a click should pick >, got " + text() + in);
+    if (!TypeKeys(engine.get(), "su3")) return Fail("typing after a pick" + in);
+    start();
+    if (text() != "。") return Fail("the pick was learned: " + text() + in);
+
+    // Tab steps, the menu following, and typing takes what it shows
+    const std::string second = engine->snapshot().candidateState.candidates[1];
+    press(9);
+    if (text() != second || !menu() ||
+        engine->snapshot().candidateState.highlightedCandidateIndex != 1)
+      return Fail("Tab should show " + second + ", got " + text() + in);
+    TypeKeys(engine.get(), "su3");
+    if (text().compare(0, second.size(), second) != 0)
+      return Fail("typing after Tab lost it: " + text() + in);
+    start();
+    press(9);
+    if (!engine->selectCandidate(indexOf("》")) || text() != "》")
+      return Fail("a click while Tab cycles, got " + text() + in);
+    start();
+    press(9);
+    press(27);
+    if (text() != "。") return Fail("Esc after Tab, got " + text() + in);
+
+    // Down opens the ordinary window, numbers and all
+    start();
+    const std::size_t at = indexOf("…");
+    if (!press(31) || menu() || !engine->snapshot().candidateState.visible)
+      return Fail("Down should open the window" + in);
+    if (at < 9) {
+      const std::string key(1, char('1' + at));
+      if (!TypeKeys(engine.get(), key.c_str()) || text() != "…")
+        return Fail("a number should pick …, got " + text() + in);
+    }
+    start();
+    if (!press(' ') || menu() || !engine->snapshot().candidateState.visible)
+      return Fail("Space should open the window" + in);
+
+    // the menu marks the bracket that pairing chose
+    engine->reset();
+    TypeShifted(engine.get(), '{');
+    TypeKeys(engine.get(), "su3]");
+    const auto paired = engine->snapshot();
+    if (paired.composingText != "『你』" || !menu() ||
+        paired.candidateState.candidates
+                [paired.candidateState.highlightedCandidateIndex] != "』")
+      return Fail("the menu should mark 』, got " + paired.composingText + in);
+
+    config.showSymbolMenu = false;
+    engine = ChiaKey::Engine::Create(paths, config, &error);
+    if (!engine) return Fail("symbol menu engine: " + error);
+    start();
+    if (text() != "。" || engine->snapshot().candidateState.visible)
+      return Fail("off, no menu" + in);
+  }
+  return 0;
+}
+
 int RunHideSimplifiedSmoke(const std::string& repoRoot,
                            const std::string& writableDir,
                            const std::string& lexiconDatabasePath) {
@@ -3034,6 +3173,9 @@ int main(int argc, char* argv[]) {
   if (int result = RunCSmoke(repoRoot, writableDir, lexiconDatabasePath))
     return result;
   if (int result = RunRuntimeSmoke(repoRoot, writableDir, lexiconDatabasePath))
+    return result;
+  if (int result =
+          RunSymbolMenuSmoke(repoRoot, writableDir, lexiconDatabasePath))
     return result;
   if (int result = RunWordSplitAndBracketSmoke(repoRoot, writableDir,
                                                lexiconDatabasePath))

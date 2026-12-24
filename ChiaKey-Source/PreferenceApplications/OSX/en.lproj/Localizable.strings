@@ -191,6 +191,8 @@
 "Option with a number key types the number" = "Option with a number key types the number";
 "Hold Option and press a number key on the top row to type the number, never Bopomofo; add Shift for the symbol above it. Off, Option types the keyboard layout's special characters (™)." = "Hold Option and press a number key on the top row to type the number, never Bopomofo; add Shift for the symbol above it. Off, Option types the keyboard layout's special characters (™).";
 "Close the open bracket" = "Close the open bracket";
+"Symbol menu" = "Symbol menu";
+"A punctuation key shows the related symbols beside it: 。 also offers … 》 >. Just keep typing for the first; Tab takes the next, Down picks by number, or click one." = "A punctuation key shows the related symbols beside it: 。 also offers … 》 >. Just keep typing for the first; Tab takes the next, Down picks by number, or click one.";
 "A closing bracket key types the one that closes the bracket still open: 【 then ] gives 】. Press Space to pick another." = "A closing bracket key types the one that closes the bracket still open: 【 then ] gives 】. Press Space to pick another.";
 "Space between Chinese and English" = "Space between Chinese and English";
 "A half-width space goes between Chinese and English or numbers: 這個 github 還, 我有 3 台. Web addresses, paths and email stay whole, and so do dates (12月17日)." = "A half-width space goes between Chinese and English or numbers: 這個 github 還, 我有 3 台. Web addresses, paths and email stay whole, and so do dates (12月17日).";

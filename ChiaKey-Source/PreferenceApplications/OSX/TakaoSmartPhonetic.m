@@ -54,6 +54,7 @@ static BOOL TakaoHasRareCharacterFont(void) {
   [_userPhrasesFirstCheckBox release];
   [_smartLearningCheckBox release];
   [_backtickPunctuationPrefixCheckBox release];
+  [_symbolMenuCheckBox release];
   [_associatedPhraseSpaceCheckBox release];
   [super dealloc];
 }
@@ -136,6 +137,9 @@ static BOOL TakaoHasRareCharacterFont(void) {
       [_phoneticDictionary valueForKey:@"BacktickPunctuationPrefix"];
   [[self backtickPunctuationPrefixCheckBox]
       setIntValue:[backtickPunctuationPrefix isEqualToString:@"true"] ? 1 : 0];
+  NSString *symbolMenu = [_phoneticDictionary valueForKey:@"ShowSymbolMenu"];
+  [[self symbolMenuCheckBox]
+      setIntValue:[symbolMenu isEqualToString:@"false"] ? 0 : 1];
   NSDictionary *associatedPhrase = [NSDictionary
       dictionaryWithContentsOfFile:[TakaoHelper plistFilePath:
                                         PLIST_ASSOCIATED_PHRASE_FILENAME]];
@@ -190,6 +194,7 @@ static BOOL TakaoHasRareCharacterFont(void) {
   [_phoneticDictionary setValue:@"true" forKey:@"UserPhrasesFirst"];
   [_phoneticDictionary setValue:@"false" forKey:@"LearningPaused"];
   [_phoneticDictionary setValue:@"false" forKey:@"BacktickPunctuationPrefix"];
+  [_phoneticDictionary setValue:@"true" forKey:@"ShowSymbolMenu"];
   [_phoneticDictionary setValue:@"true" forKey:@"ShowAccessoryRow"];
   [_phoneticDictionary setValue:@"false" forKey:@"TabCycleShowsReading"];
   [_phoneticDictionary setValue:@"true" forKey:@"OptionKeyTypesDigits"];
@@ -282,6 +287,9 @@ static BOOL TakaoHasRareCharacterFont(void) {
                     ? @"true"
                     : @"false")
         forKey:@"BacktickPunctuationPrefix"];
+  [_phoneticDictionary
+      setValue:([[self symbolMenuCheckBox] intValue] ? @"true" : @"false")
+        forKey:@"ShowSymbolMenu"];
 
   if ([_mixedAlphanumericalCheckBox intValue])
     [_phoneticDictionary setValue:@"true" forKey:@"MixedAlphanumericalEnabled"];
@@ -343,6 +351,14 @@ static BOOL TakaoHasRareCharacterFont(void) {
                    target:self
                    action:@selector(writePreference:)] retain];
   return _optionKeyTypesDigitsCheckBox;
+}
+- (NSButton *)symbolMenuCheckBox {
+  if (!_symbolMenuCheckBox)
+    _symbolMenuCheckBox = [[NSButton
+        checkboxWithTitle:NSLocalizedString(@"Symbol menu", nil)
+                   target:self
+                   action:@selector(writePreference:)] retain];
+  return _symbolMenuCheckBox;
 }
 - (NSButton *)autoPairBracketsCheckBox {
   if (!_autoPairBracketsCheckBox)

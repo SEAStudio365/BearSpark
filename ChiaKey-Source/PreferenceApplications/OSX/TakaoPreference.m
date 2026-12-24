@@ -742,6 +742,15 @@ static NSView *TakaoNibWideContent(NSArray *wides, NSView *pane) {
       if ([[checkBox identifier]
               isEqualToString:@"TakaoSmartPhonetic._showCandidateListWithSpaceCheckBox"] &&
           [owner isKindOfClass:[TakaoSmartPhonetic class]]) {
+        NSButton *symbolBox = [owner symbolMenuCheckBox];
+        [rows addObject:TakaoFormRow(
+                            [symbolBox title],
+                            LFLSTR(@"A punctuation key shows the related "
+                                   @"symbols beside it: 。 also offers … 》 >. "
+                                   @"Just keep typing for the first; Tab takes "
+                                   @"the next, Down picks by number, or click "
+                                   @"one."),
+                            @[ [TakaoSwitch switchMirroring:symbolBox] ])];
         NSButton *bracketBox = [owner autoPairBracketsCheckBox];
         [rows addObject:TakaoFormRow(
                             [bracketBox title],
