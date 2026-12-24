@@ -69,8 +69,8 @@ struct EngineConfig {
   bool shiftKeyAlwaysCommitUppercaseCharacters = false;
   // ` then a punctuation key types its full-width form, as in MS New Phonetic
   bool backtickPunctuationPrefix = false;
-  // BearSpark (Mac, on there): a punctuation key shows the marks it can be
-  // in a menu that leaves the keyboard to typing.
+  // BearSpark (Mac, on there): holding a punctuation key down opens the
+  // marks it can be in the candidate window (see Engine::wantsKeyHold).
   bool showSymbolMenu = false;
   // picks stop teaching Smart Mandarin; what it already learned still applies
   bool learningPaused = false;
@@ -250,6 +250,8 @@ class Engine {
   bool handleKey(const KeyEvent& event);
   // True only after a context has armed a Shift+Tab completion gesture.
   bool wantsShiftRelease() const;
+  // True right after a punctuation key (showSymbolMenu): held down, send Down.
+  bool wantsKeyHold() const;
   bool handleAsciiKey(char key, const KeyModifiers& modifiers = KeyModifiers());
   // absolute index into CandidateState::candidates
   bool selectCandidate(std::size_t candidateIndex);

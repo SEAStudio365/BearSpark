@@ -58,6 +58,10 @@ class OVEventHandlingContext : public OVBase {
   // Hosts forward the release only when a context has armed a Shift gesture.
   virtual bool wantsShiftRelease() const { return false; }
 
+  // True right after a key that offers more when held down. A host that sees
+  // it held sends Down, which opens the candidate window on what it typed.
+  virtual bool wantsKeyHold() const { return false; }
+
   virtual void startSession(OVLoaderService* loaderService) {}
 
   virtual void stopSession(OVLoaderService* loaderService) {}

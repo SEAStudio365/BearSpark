@@ -191,8 +191,8 @@
 "Option with a number key types the number" = "Option + 數字鍵直接打數字";
 "Hold Option and press a number key on the top row to type the number, never Bopomofo; add Shift for the symbol above it. Off, Option types the keyboard layout's special characters (™)." = "按住 Option 按上排數字鍵，一定打出數字，不會變成注音；再加按 Shift 打出鍵上的符號。關掉的話，Option 會照鍵盤配置打出特殊符號（例如 ™）。";
 "Close the open bracket" = "右括號自動配對";
-"Symbol menu" = "符號選單";
-"A punctuation key shows the related symbols beside it: 。 also offers … 》 >. Just keep typing for the first; Tab takes the next, Down picks by number, or click one." = "按標點鍵時，旁邊會列出相關的符號，例如「。」還有 … 》 >。繼續打字就用第一個；按 Tab 換下一個，按 ↓ 再按數字挑選，也可以直接點。";
+"Hold a punctuation key for symbols" = "長按標點鍵選符號";
+"Hold a punctuation key down to choose from related symbols: 。 also offers … 》 >. Pick with the arrow keys, a number or a click." = "按住標點鍵不放，會列出相關的符號，例如「。」還有 … 》 >。用方向鍵、數字鍵或滑鼠挑選。";
 "A closing bracket key types the one that closes the bracket still open: 【 then ] gives 】. Press Space to pick another." = "按下右括號鍵時，自動打出能閉合前面那個左括號的右括號：打了【再按 ]，會出現】。想要別的可以按空白鍵改選。";
 "Space between Chinese and English" = "中英數之間自動空格";
 "A half-width space goes between Chinese and English or numbers: 這個 github 還, 我有 3 台. Web addresses, paths and email stay whole, and so do dates (12月17日)." = "中文跟英文、數字之間自動補一個半形空格：這個 github 還、我有 3 台。網址、路徑、email 不會被拆開，日期（12月17日）也不加空格。";

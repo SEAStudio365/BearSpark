@@ -5,6 +5,7 @@
 
 #import "OpenVanillaConfig.h"
 #import "ChiaKeyDevLog.h"
+#import "ChiaKeyKeyRepeat.h"
 #import "OpenVanillaLoader.h"
 
 using namespace OpenVanilla;
@@ -15,6 +16,7 @@ using namespace OpenVanilla;
   BOOL _commitFromOurselves;
   BOOL _shiftKeyPressedForTemporaryEnglish;
   BOOL _shiftKeyTapCanceled;
+  ChiaKeyHoldState _keyHold;
 
   // Timed so a down/up pair too short to be a hand can be told apart from a tap.
   NSTimeInterval _shiftKeyPressedAt;

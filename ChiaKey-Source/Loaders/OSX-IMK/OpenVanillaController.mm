@@ -1616,6 +1616,26 @@ static NSString *OVCTextForTemporaryEnglishMode(NSEvent *event) {
       return YES;
     }
 
+    // A punctuation key held down opens the symbols it can be.
+    if (eventType == NSEventTypeKeyDown) {
+      switch (ChiaKeyTrackHold(&_keyHold, [event isARepeat], virtualKeyCode,
+                               [event timestamp],
+                               [event isARepeat] && _context &&
+                                   _context->wantsKeyHold())) {
+        case ChiaKeyHoldNone:
+          break;
+        case ChiaKeyHoldWait:
+          return YES;
+        case ChiaKeyHoldOpen: {
+          OVKey down(new PVKeyImpl((UniChar)OVKeyCode::Down, 0));
+          [self _handleKey:down
+                    client:sender
+               secureInput:secureInputComposition];
+          return YES;
+        }
+      }
+    }
+
     // A key held down types once; see ChiaKeyKeyRepeat.h. Taken here, before
     // Shift English and the composition, so neither sees the repeats.
     if ([event isARepeat] &&

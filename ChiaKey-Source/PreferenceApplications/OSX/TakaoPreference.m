@@ -745,11 +745,10 @@ static NSView *TakaoNibWideContent(NSArray *wides, NSView *pane) {
         NSButton *symbolBox = [owner symbolMenuCheckBox];
         [rows addObject:TakaoFormRow(
                             [symbolBox title],
-                            LFLSTR(@"A punctuation key shows the related "
-                                   @"symbols beside it: 。 also offers … 》 >. "
-                                   @"Just keep typing for the first; Tab takes "
-                                   @"the next, Down picks by number, or click "
-                                   @"one."),
+                            LFLSTR(@"Hold a punctuation key down to choose "
+                                   @"from related symbols: 。 also offers … 》 "
+                                   @">. Pick with the arrow keys, a number or "
+                                   @"a click."),
                             @[ [TakaoSwitch switchMirroring:symbolBox] ])];
         NSButton *bracketBox = [owner autoPairBracketsCheckBox];
         [rows addObject:TakaoFormRow(

@@ -190,9 +190,6 @@ static void OVIMSmartMandarinLoadCharacterList(const string& path,
   }
 }
 
-// What a click in the symbol menu sends: private use, so no key types it.
-static const unsigned int kOVIMSmartMandarinClickKey = 0xE0F1;
-
 // Marks a punctuation key offers after the lexicon's own, by the key where
 // it means the same on every layout, else by the mark it types.
 static const CandidateTable& OVIMSmartMandarinSymbols() {
@@ -333,7 +330,7 @@ void OVIMSmartMandarinContext::startSession(OVLoaderService* loaderService) {
   m_completionShiftCyclePending = false;
   m_completionDismissedText.clear();
   m_backtickPending = false;
-  m_symbolMenu = false;
+  m_symbolKeyTyped = false;
 #if CHIAKEY_TYPING_LOGS
   m_typingRepairTracker.setLayout(currentKeyboardLayout());
   m_typingRepairTracker.interrupt();
@@ -386,7 +383,7 @@ void OVIMSmartMandarinContext::clear(OVLoaderService* loaderService) {
   m_completionShiftCyclePending = false;
   m_completionDismissedText.clear();
   m_backtickPending = false;
-  m_symbolMenu = false;
+  m_symbolKeyTyped = false;
 #if CHIAKEY_TYPING_LOGS
   m_typingRepairTracker.setLayout(currentKeyboardLayout());
   m_typingRepairTracker.interrupt();
@@ -1475,7 +1472,7 @@ bool OVIMSmartMandarinContext::handleKeyUntracked(
       loaderService->encodingService(), m_module->hiddenCharacters());
 
   composingText->clearToolTip();
-  m_symbolMenu = false;
+  m_symbolKeyTyped = false;
   // the gray completion's keys, before the key clears it
   if (handleGhostCompletionKey(key, readingText, composingText, loaderService))
     return true;
@@ -2356,8 +2353,10 @@ bool OVIMSmartMandarinContext::handleKeyUntracked(
     goto CallForthCandidateWindow;
   }
 
-  if (punctuationTyped && m_module->m_cfgShowSymbolMenu)
-    showSymbolMenu(candidateService, loaderService);
+  // unless a phrase completion already has the panel
+  m_symbolKeyTyped = punctuationTyped && m_module->m_cfgShowSymbolMenu &&
+                     (m_completions.empty() ||
+                      m_module->m_cfgPhraseCompletionGhostText);
 
   return true;
 }
@@ -2372,66 +2371,10 @@ vector<string> OVIMSmartMandarinContext::collectCandidatesAt(size_t cursor,
       withSymbols ? &OVIMSmartMandarinSymbols() : 0);
 }
 
-void OVIMSmartMandarinContext::showSymbolMenu(
-    OVCandidateService* candidateService, OVLoaderService* loaderService) {
-  // a phrase completion already has the panel
-  if (!m_completions.empty() && !m_module->m_cfgPhraseCompletionGhostText)
-    return;
-  if (m_cursor <= m_manjusri.cursorLeftBound()) return;
-  const bool atEnd = m_module->m_cfgCandidateCursorAtEndOfTargetBlock;
-  vector<string> candidates = collectCandidatesAt(atEnd ? m_cursor : m_cursor - 1);
-  candidates.resize(candidates.size() - min(candidates.size(),
-                                            m_manjusri.accessoryCandidateCount()));
-  if (candidates.size() < 2) return;
-  m_compositionLengths.clear();
-
-  // the one on screen: what Tab reached, or else what the block shows
-  size_t shown = 0;
-  if (m_tabCycleCount) {
-    shown = m_tabCycleEntries[m_tabCycleAt];
-  } else {
-    size_t end;
-    while (shown < candidates.size() &&
-           m_manjusri.composedStringWithCandidate(shown, &end) !=
-               m_manjusri.composedString())
-      shown++;
-  }
-  if (shown >= candidates.size()) shown = 0;
-
-  OVOneDimensionalCandidatePanel* panel =
-      candidateService->useOneDimensionalCandidatePanel();
-  panel->reset();
-  panel->candidateList()->setCandidates(candidates);
-  // a page may be no longer than its keys, so the keys go after it is set
-  static const size_t kPerPage = 9;
-  panel->setCandidatesPerPage(kPerPage);
-  // No key is the menu's own: digits are Bopomofo, and Shift with a digit is
-  // the next mark (！！). A click arrives as a key no keyboard has.
-  OVKeyVector empty;
-  panel->setCandidateKeys(empty);
-  panel->setNextPageKeys(empty);
-  panel->setPreviousPageKeys(empty);
-  panel->setNextCandidateKeys(empty);
-  panel->setPreviousCandidateKeys(empty);
-  panel->setChooseHighlightedCandidateKeys(
-      OVKeyVector(1, loaderService->makeOVKey(kOVIMSmartMandarinClickKey)));
-  panel->setCancelKeys(OVKeyVector(1, loaderService->makeOVKey(OVKeyCode::Esc)));
-  panel->show();
-  panel->yieldToCandidateEventHandler();
-  panel->goToPage(shown / kPerPage);
-  panel->setHighlightIndex(shown % kPerPage);
-  panel->updateDisplay();
-  m_symbolMenu = true;
-}
-
 void OVIMSmartMandarinContext::candidateCanceled(
     OVCandidateService* candidateService, OVTextBuffer* readingText,
     OVTextBuffer* composingText, OVLoaderService* loaderService) {
   composingText->clearToolTip();
-  if (m_symbolMenu) {
-    m_symbolMenu = false;
-    m_tabCycleCount = 0;
-  }
   if (!m_completions.empty()) {
     m_completionDismissedText =
         m_manjusri.composedString() + m_BPMFReading.composedString();
@@ -2528,13 +2471,8 @@ bool OVIMSmartMandarinContext::candidateSelected(
     OVLoaderService* loaderService) {
   OVSQLiteReadBatch readBatch(m_module->m_LM ? m_module->m_LM->connection()
                                              : 0);
-  if (m_symbolMenu) {
-    // a click may come while Tab shows another one
-    m_symbolMenu = false;
-    m_tabCycleCount = 0;
-  } else if (!m_completions.empty()) {
+  if (!m_completions.empty())
     return acceptCompletionAt(index, readingText, composingText, loaderService);
-  }
 #if CHIAKEY_TYPING_LOGS
   if (updateTypingRepairSink(loaderService))
     m_typingRepairTracker.candidatePicked(index);
@@ -2608,19 +2546,6 @@ bool OVIMSmartMandarinContext::candidateNonPanelKeyReceived(
     OVCandidateService* candidateService, const OVKey* key,
     OVTextBuffer* readingText, OVTextBuffer* composingText,
     OVLoaderService* loaderService) {
-  if (m_symbolMenu) {
-    // Shift let go after ？ is not a key typed.
-    if (key->keyCode() == OVKeyCode::LeftShift ||
-        key->keyCode() == OVKeyCode::RightShift)
-      return true;
-    m_symbolMenu = false;
-    candidateService->useOneDimensionalCandidatePanel()->reset();
-    bool handled = handleKey(const_cast<OVKey*>(key), readingText,
-                             composingText, candidateService, loaderService);
-    // Tab stepped to the next symbol: the menu follows it.
-    if (m_tabCycleCount) showSymbolMenu(candidateService, loaderService);
-    return handled;
-  }
   if (m_completions.empty()) {
     // Backspace or Delete while choosing closes the candidate window and edits
     // the composing text as if the window had not been there, so a typo can be

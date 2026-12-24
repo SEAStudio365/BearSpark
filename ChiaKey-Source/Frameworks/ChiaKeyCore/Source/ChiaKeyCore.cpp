@@ -713,6 +713,11 @@ class Engine::Impl {
     return context->wantsShiftRelease();
   }
 
+  bool wantsKeyHold() const {
+    std::lock_guard<std::recursive_mutex> lock(runtime->impl_->mutex);
+    return context->wantsKeyHold();
+  }
+
   bool selectCandidate(std::size_t candidateIndex) {
     std::lock_guard<std::recursive_mutex> lock(runtime->impl_->mutex);
     service()->resetState();
@@ -1068,6 +1073,7 @@ Engine::~Engine() {}
 
 bool Engine::handleKey(const KeyEvent& event) { return impl_->handleKey(event); }
 bool Engine::wantsShiftRelease() const { return impl_->wantsShiftRelease(); }
+bool Engine::wantsKeyHold() const { return impl_->wantsKeyHold(); }
 
 bool Engine::handleAsciiKey(char key, const KeyModifiers& modifiers) {
   KeyEvent event;

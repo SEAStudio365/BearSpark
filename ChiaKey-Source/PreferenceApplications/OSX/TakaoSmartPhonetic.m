@@ -355,7 +355,8 @@ static BOOL TakaoHasRareCharacterFont(void) {
 - (NSButton *)symbolMenuCheckBox {
   if (!_symbolMenuCheckBox)
     _symbolMenuCheckBox = [[NSButton
-        checkboxWithTitle:NSLocalizedString(@"Symbol menu", nil)
+        checkboxWithTitle:NSLocalizedString(
+                              @"Hold a punctuation key for symbols", nil)
                    target:self
                    action:@selector(writePreference:)] retain];
   return _symbolMenuCheckBox;

@@ -65,6 +65,15 @@ int main(void) {
     Check(!ChiaKeyShouldDropKeyRepeat(YES, YES, @"", 0),
           @"an event without characters is left alone");
   }
+  // Holding a punctuation key: once, after the delay, then silence.
+  ChiaKeyHoldState hold = {0, 0, NO};
+  Check(ChiaKeyTrackHold(&hold, NO, 47, 10.0, NO) == ChiaKeyHoldNone, @"press types");
+  Check(ChiaKeyTrackHold(&hold, YES, 47, 10.23, YES) == ChiaKeyHoldWait, @"too early");
+  Check(ChiaKeyTrackHold(&hold, YES, 47, 10.45, YES) == ChiaKeyHoldOpen, @"held opens");
+  Check(ChiaKeyTrackHold(&hold, YES, 47, 10.5, NO) == ChiaKeyHoldWait, @"opens once");
+  Check(ChiaKeyTrackHold(&hold, NO, 125, 11.0, NO) == ChiaKeyHoldNone, @"next key");
+  Check(ChiaKeyTrackHold(&hold, YES, 125, 11.6, NO) == ChiaKeyHoldNone, @"arrow repeats");
+  Check(ChiaKeyTrackHold(&hold, YES, 47, 12.0, YES) == ChiaKeyHoldNone, @"another key");
   if (failures) return 1;
   NSLog(@"TestKeyRepeat: OK");
   return 0;

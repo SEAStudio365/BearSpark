@@ -61,6 +61,7 @@ class PVLoaderContext : public OVBase {
   virtual void clear();
   virtual bool handleKeyEvent(OVKey* key);
   bool wantsShiftRelease();
+  bool wantsKeyHold();
   // Called by the IME code after a key moved the panel's accessory highlight,
   // so the context can show what a hidden accessory would type.
   virtual void accessoryHighlightChanged(PVOneDimensionalCandidatePanel* panel);
@@ -904,6 +905,11 @@ inline const string PVLoaderContext::applyOutputFilters(
 inline bool PVLoaderContext::wantsShiftRelease() {
   if (!m_loader || !shouldEnter(m_loader->loaderService(), true, true)) return false;
   return m_focusedContext && m_focusedContext->wantsShiftRelease();
+}
+
+inline bool PVLoaderContext::wantsKeyHold() {
+  if (!m_loader || !shouldEnter(m_loader->loaderService(), true, true)) return false;
+  return m_focusedContext && m_focusedContext->wantsKeyHold();
 }
 
 inline bool PVLoaderContext::handleKeyEvent(OVKey* key) {

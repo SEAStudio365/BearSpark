@@ -1208,6 +1208,8 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
     return m_completionShiftCyclePending && !m_completions.empty();
   }
 
+  virtual bool wantsKeyHold() const { return m_symbolKeyTyped; }
+
   virtual bool activateReplacingAroundFilter(const string& identifier) {
     if (identifier != OVAFASSOCIATEDPHRASE_IDENTIFIER) return false;
     m_phraseCompletionEnabled = true;
@@ -1317,11 +1319,6 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
 
   // The candidates at cursor, with everything the options add.
   vector<string> collectCandidatesAt(size_t cursor, bool withSymbols = true);
-  // The symbol menu: a punctuation key just typed shows what else it can be,
-  // without taking the keyboard. Down opens it as the candidate window, Tab
-  // steps through it, a click picks, and any other key carries on typing.
-  void showSymbolMenu(OVCandidateService* candidateService,
-                      OVLoaderService* loaderService);
   void trackCommittedText(OVTextBuffer* composingText);
 
   OVIMSmartMandarin* m_module;
@@ -1344,8 +1341,8 @@ class OVIMSmartMandarinContext : public OVEventHandlingContext {
   // a lone ` waiting for the key it turns into full-width punctuation
   bool m_backtickPending = false;
 
-  // the panel on screen is the symbol menu
-  bool m_symbolMenu = false;
+  // the last key typed a mark, so holding it down opens the marks it can be
+  bool m_symbolKeyTyped = false;
 
   // Parts each composed candidate replaces, for the composed candidates that
   // lead the open candidate list; see handleKey's candidate window.
