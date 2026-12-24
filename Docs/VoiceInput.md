@@ -75,7 +75,10 @@ was, and its family flag whether it is down.
    versions (二點零 → 2.0), numbers with 十百千萬 (125), percentages (50%),
    digit runs (0912345678, 2026年), a digit 2–9 before a measure (3 台, 5 分鐘),
    一 only before a unit (1 樓, 1 公斤), clock times (3點半, 下午 2點), a
-   number joined to one letter (三D → 3D, 四K → 4K).
+   letters and numbers in a name or size: a number then one letter together
+   (3D, 4K), one or two letters then a number together in capitals (A4, PS5,
+   H1N1), a longer word then a number with a space (iPhone 15, USB 3.0); a
+   word then one numeral and Chinese is counting (Google 一下, PDF 2 份).
    Ordinals, weekdays, fractions, approximations (三四個) and idioms (三三兩兩,
    千萬, 萬一) stay in Han.
 5. **The user's own words** (`PersonalLexicon.swift`): a stretch that reads like

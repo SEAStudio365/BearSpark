@@ -124,7 +124,10 @@ final class TextCleanup {
         var sentence = ""
         func flush(more: Bool) {
             guard !sentence.isEmpty else { return }
-            if let first = sentence.first, first.isASCII, first.isLowercase {
+            // iPhone and iOS keep their small i
+            let firstWord = sentence.prefix { $0.isASCII && $0.isLetter }
+            if let first = sentence.first, first.isASCII, first.isLowercase,
+               !firstWord.dropFirst().contains(where: { $0.isUppercase }) {
                 sentence.replaceSubrange(sentence.startIndex...sentence.startIndex, with: first.uppercased())
             }
             let english = sentence.unicodeScalars.contains { ("a"..."z").contains($0) || ("A"..."Z").contains($0) }

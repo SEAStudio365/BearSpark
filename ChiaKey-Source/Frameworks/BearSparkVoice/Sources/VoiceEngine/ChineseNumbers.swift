@@ -12,7 +12,14 @@ import Foundation
 ///   shorter ones before 年 or 折, or with a zero (二零二六年 → 2026年, 七五折 → 75折)
 /// - a single digit before a measure word: 三台 → 3台, 五分鐘 → 5分鐘
 /// - clock times: 三點半 → 3點半, 下午兩點 → 下午2點, 三點十五分 → 3點15分
-/// - a number joined to a single letter: 三D → 3D, 四K → 4K, 五G → 5G
+/// - letters and numbers in a name or size, the way they are typed:
+///   - a number then one letter, together: 三D → 3D, 四K → 4K, 五G → 5G
+///   - one or two letters then a number, together and in capitals:
+///     a四 → A4, b五 → B5, ps五 → PS5, m二 → M2, h一n一 → H1N1
+///   - a longer English word then a number, with a space between:
+///     iPhone十五 → iPhone 15, Windows十一 → Windows 11, USB三點零 → USB 3.0
+///   - except a word then one numeral and Chinese, which is everyday counting
+///     and follows the rules here: Google一下 stays, PDF兩份 → PDF 2份
 ///
 /// Left as written: 一 before an everyday measure (一個, 一次, 一天), ordinals
 /// (第一, 第三名), weekdays (星期三), fractions (三分之一), approximations
@@ -84,6 +91,9 @@ enum ChineseNumbers {
                 out += n; i = letter; continue
             }
             let after = String(chars[end...])
+            if let written = afterWord(run, out: &out, before: before, after: after) {
+                out += written; i = end; continue
+            }
             if let written = write(run, before: before, after: after) {
                 out += written
             } else {
@@ -92,6 +102,41 @@ enum ChineseNumbers {
             i = end
         }
         return out
+    }
+
+    /// A number right after an English word (A4, PS5, iPhone 15), in digits;
+    /// the word in `out` gets the spacing and capitals the pair is typed with.
+    /// nil when there is no word, or for everyday counting after one.
+    static func afterWord(_ run: [Character], out: inout String, before: String, after: String) -> String? {
+        var trimmed = out
+        while trimmed.last == " " { trimmed.removeLast() }
+        let word = String(trimmed.reversed().prefix { $0.isASCII && $0.isLetter }.reversed())
+        guard !word.isEmpty else { return nil }
+
+        let n: String?
+        let next = after.first
+        if word.count > 2, run.count == 1, let c = next, isHan(c) {
+            // Google一下, LINE三個: counting, so the usual rules decide
+            n = write(run, before: String(trimmed), after: after)
+        } else if run.contains("點") {
+            n = decimal(run)
+        } else if run.contains(where: { smallUnits[$0] != nil || bigUnits[$0] != nil }) {
+            n = integer(run).map(String.init)
+        } else {
+            n = String(run.map { Character(String(digits[$0]!)) })
+        }
+        guard let n else { return nil }
+
+        if word.count <= 2 {
+            out = String(trimmed.dropLast(word.count)) + word.uppercased()
+        } else {
+            out = trimmed + " "
+        }
+        return n
+    }
+
+    static func isHan(_ c: Character) -> Bool {
+        c.unicodeScalars.allSatisfy { $0.properties.isUnifiedIdeograph }
     }
 
     /// An ASCII letter at k with no letter after it: the D of 3D, not the i of iPhone.

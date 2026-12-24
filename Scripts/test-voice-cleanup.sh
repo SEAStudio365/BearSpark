@@ -30,6 +30,17 @@ live ID是多少	LINE ID 是多少？
 看live直播	看 live 直播。
 赖群主	LINE 群組。
 四K电视	4K 電視。
+做a四美编设计	做 A4 美編設計。
+b五的笔记本	B5 的筆記本。
+m二晶片	M2 晶片。
+h一n一	H1N1.
+q三财报	Q3 財報？
+我的iphone十五	我的 iPhone 15。
+装了usb 三点零	裝了 USB 3.0。
+ios 十七点二	iOS 17.2.
+google 一下	Google 一下。
+pdf 两份	PDF 2 份。
+line 三个群组	LINE 3 個群組。
 三 iPhone	三 iPhone。
 第三D	第三 D。
 我有三台电脑	我有 3 台電腦。
